@@ -8,11 +8,11 @@
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Pydantic](https://img.shields.io/badge/Pydantic-v2-E92063?style=flat-square)
-![Pytest](https://img.shields.io/badge/Tests-21%20passing-39b54a?style=flat-square&logo=pytest&logoColor=white)
+![Pytest](https://img.shields.io/badge/Tests-28%20passing-39b54a?style=flat-square&logo=pytest&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-containerized-2496ED?style=flat-square&logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
 
-*18 seed tasks → 15 kept. One golden check. Up to three target-model providers. Two independent dedupe signals.*
+*18 seed tasks → 15 kept. One golden check. Four target-model providers. Two independent dedupe signals.*
 
 **[Live showcase →](https://task-forge-gbabhi125-svgs-projects.vercel.app)**
 
@@ -398,7 +398,7 @@ an outage.
 
 | Technology | Purpose |
 |---|---|
-| pytest | 21 tests: sandbox, mutator, providers, dedupe, full pipeline |
+| pytest | 28 tests: sandbox, mutator, providers, dedupe, full pipeline, browser parity |
 | Docker | Non-root containerized run |
 | GitHub Actions | CI matrix across Python 3.10 / 3.11 / 3.12 on every push |
 | ProcessPoolExecutor | Real parallelism across tasks (subprocess-bound work, not threads) |
