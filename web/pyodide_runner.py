@@ -335,9 +335,14 @@ def next_event() -> str:
         return "null"
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.platform != "emscripten":
     # Lets the same file be checked under plain CPython:
     #   python3 web/pyodide_runner.py data/tasks.jsonl
+    #
+    # The platform guard matters: the page loads this file by running its
+    # source directly, which makes __name__ "__main__" inside Pyodide too.
+    # Without the guard, the browser would run the CLI block and fail
+    # looking for data/tasks.jsonl in a filesystem that has no such file.
     import pathlib
 
     path = sys.argv[1] if len(sys.argv) > 1 else "data/tasks.jsonl"

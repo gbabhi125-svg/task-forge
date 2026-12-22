@@ -493,7 +493,7 @@ task-forge/
 │
 ├── scripts/record_run.py        # captures a real run to web/recorded_run.json
 │
-├── tests/                    # 27 tests: sandbox, mutator, providers, dedupe,
+├── tests/                    # 28 tests: sandbox, mutator, providers, dedupe,
 │                             # pipeline, and browser/CLI verdict parity
 ├── web/
 │   ├── index.html             # showcase page (this live link)
@@ -516,7 +516,7 @@ task-forge/
 pytest -q
 ```
 
-**27 tests**, covering:
+**28 tests**, covering:
 
 - Sandbox containment: timeout, OOM, syntax errors, import isolation from
   the working directory

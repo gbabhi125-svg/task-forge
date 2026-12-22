@@ -119,6 +119,19 @@ def test_dedupe_scores_are_identical(browser, seed_tasks):
         assert my_score == pytest.approx(their_score)
 
 
+def test_running_the_source_as_main_is_safe_in_the_browser(monkeypatch):
+    """Regression: the page loads this file by executing its source, which
+    makes __name__ "__main__" inside Pyodide as well. Before the platform
+    guard, that fired the CLI block and the live demo died looking for
+    data/tasks.jsonl in a filesystem that has no such file."""
+    import sys as _sys
+
+    monkeypatch.setattr(_sys, "platform", "emscripten")
+    namespace = {"__name__": "__main__"}
+    exec(compile(RUNNER_PATH.read_text(encoding="utf-8"), str(RUNNER_PATH), "exec"), namespace)
+    assert "curate" in namespace and "start_run" in namespace
+
+
 def test_step_limit_stops_a_runaway_candidate(browser):
     """An off-by-one mutation can turn a loop bound into an infinite loop.
     In the browser there is no RLIMIT_CPU, so the step budget is what keeps
