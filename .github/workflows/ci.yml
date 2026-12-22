@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: |
+          pip install -e .
+          pip install -r requirements.txt
+      - name: Lint (compile check)
+        run: python -m py_compile $(find src -name '*.py')
+      - name: Run tests
+        run: pytest -q
+      - name: Run the curation pipeline on the seed task bank
+        run: python -m taskforge.cli --verbose
+      - name: Upload curated dataset + report
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskforge-output-py${{ matrix.python-version }}
+          path: output/

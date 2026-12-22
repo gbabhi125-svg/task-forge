@@ -1,0 +1,16 @@
+# Default TaskForge run configuration. Override any key with a CLI flag.
+tasks_path: data/tasks.jsonl
+output_path: output/curated_dataset.jsonl
+report_path: output/report.md
+
+attempts_per_task: 3        # pass@k sampling of the target model per task
+pass_rate_threshold: 0.0    # 0.0 = task only counts as "good data" if the target fails every attempt
+timeout_s: 5.0
+memory_limit_mb: 256
+dedupe_threshold: 0.85
+
+use_groq: false              # set true (and export GROQ_API_KEY) for a real target model
+groq_model: llama-3.1-8b-instant
+
+seed: 1337
+max_workers: 2                # match the host's CPU count

@@ -1,0 +1,4 @@
+pydantic>=2.0
+PyYAML>=6.0
+groq>=0.11.0  # optional: only needed if --use-groq is set
+pytest>=7.0
