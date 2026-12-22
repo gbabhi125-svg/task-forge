@@ -3,168 +3,345 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>TaskForge — RLVR Task-Curation Pipeline</title>
-<meta name="description" content="Automated pipeline that curates RLVR coding tasks: verifies golden solutions, samples a target model's attempts, keeps only tasks that stump it, and dedupes near-identical problems." />
+<title>TaskForge — Automated RLVR Task-Curation Pipeline</title>
+<meta name="description" content="Production-grade pipeline that curates RLVR coding tasks: sandboxes a target model's attempts, keeps only the problems that stump it, and dedupes near-identical tasks by wording and solution shape." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#0A0F1C; --panel:#0F1526; --panel-2:#121a30; --border:#1e2a44;
-    --text:#E8EDF9; --muted:#8C9BBF;
-    --cyan:#38E1FF; --green:#2EFFB0; --amber:#FFB23E; --mint:#7CFF8C; --violet:#7C5CFF;
+    --bg-0:#060a14; --bg-1:#0a0f1e; --bg-2:#0d1428;
+    --ink:#eef2ff; --ink-dim:#9aa7c7; --ink-faint:#64729a;
+    --cyan:#49e8ff; --violet:#9b7bff; --green:#39ffb4; --amber:#ffc15e; --rose:#ff7eb6;
+    --glass-bg: rgba(255,255,255,0.045);
+    --glass-bg-hover: rgba(255,255,255,0.075);
+    --glass-border: rgba(255,255,255,0.11);
+    --glass-border-hi: rgba(255,255,255,0.22);
+    --shadow-lg: 0 20px 60px -20px rgba(0,0,0,0.6);
+    --radius: 18px;
   }
-  *{box-sizing:border-box}
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html{scroll-behavior:smooth;}
   body{
-    margin:0; background:
-      radial-gradient(1200px 600px at 10% -10%, rgba(124,92,255,.12), transparent 60%),
-      radial-gradient(1000px 500px at 110% 10%, rgba(56,225,255,.10), transparent 60%),
-      var(--bg);
-    color:var(--text); font-family:'Segoe UI', ui-sans-serif, system-ui, -apple-system, Roboto, sans-serif;
-    line-height:1.55;
+    margin:0; min-height:100vh; color:var(--ink);
+    font-family:'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    background:var(--bg-0);
+    overflow-x:hidden;
+    line-height:1.6;
   }
-  .wrap{max-width:980px; margin:0 auto; padding:56px 24px 96px;}
-  header{text-align:center; margin-bottom:48px;}
-  .kicker{letter-spacing:.14em; text-transform:uppercase; font-size:12px; color:var(--cyan); font-weight:600; margin-bottom:10px;}
-  h1{font-size:40px; margin:0 0 14px; background:linear-gradient(90deg,#fff,#b9c6ea); -webkit-background-clip:text; background-clip:text; color:transparent;}
-  .sub{color:var(--muted); max-width:640px; margin:0 auto; font-size:16px;}
-  .links{margin-top:26px; display:flex; gap:12px; justify-content:center; flex-wrap:wrap;}
-  .btn{display:inline-flex; align-items:center; gap:8px; padding:10px 18px; border-radius:10px; font-size:14px; font-weight:600; text-decoration:none; border:1px solid var(--border);}
-  .btn.primary{background:linear-gradient(90deg,var(--violet),var(--cyan)); color:#0A0F1C;}
-  .btn.ghost{color:var(--text); background:var(--panel);}
+  code, .mono{font-family:'JetBrains Mono', ui-monospace, monospace;}
 
-  .stats{display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:40px 0;}
-  .stat{background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:18px; text-align:center;}
-  .stat b{display:block; font-size:28px; margin-bottom:4px;}
-  .stat span{color:var(--muted); font-size:12.5px;}
-  .stat.c1 b{color:var(--cyan)} .stat.c2 b{color:var(--green)} .stat.c3 b{color:var(--amber)} .stat.c4 b{color:var(--mint)}
+  /* ───────── animated mesh backdrop ───────── */
+  .mesh{position:fixed; inset:0; z-index:0; pointer-events:none;}
+  .mesh::before, .mesh::after{
+    content:""; position:absolute; border-radius:50%;
+    filter:blur(90px); opacity:.55; will-change:transform;
+  }
+  .mesh::before{
+    width:640px; height:640px; top:-220px; left:-160px;
+    background:radial-gradient(circle at 30% 30%, rgba(155,123,255,.55), transparent 70%);
+    animation: drift1 26s ease-in-out infinite;
+  }
+  .mesh::after{
+    width:720px; height:720px; bottom:-280px; right:-220px;
+    background:radial-gradient(circle at 60% 60%, rgba(73,232,255,.42), transparent 70%);
+    animation: drift2 32s ease-in-out infinite;
+  }
+  .mesh-mid{position:fixed; inset:0; z-index:0; pointer-events:none;}
+  .mesh-mid::before{
+    content:""; position:absolute; width:520px; height:520px; top:30%; left:55%;
+    background:radial-gradient(circle, rgba(57,255,180,.22), transparent 70%);
+    border-radius:50%; filter:blur(100px); animation: drift3 38s ease-in-out infinite;
+  }
+  @keyframes drift1{0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(60px,80px) scale(1.12);}}
+  @keyframes drift2{0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(-70px,-50px) scale(1.08);}}
+  @keyframes drift3{0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(-90px,40px) scale(1.15);}}
+  .noise{position:fixed; inset:0; z-index:1; pointer-events:none; opacity:.025; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
+  .grid-overlay{position:fixed; inset:0; z-index:1; pointer-events:none; opacity:.35;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+    background-size:56px 56px;
+    mask-image:radial-gradient(ellipse 80% 60% at 50% 0%, black 10%, transparent 75%);
+  }
 
-  section{margin:48px 0;}
-  h2{font-size:20px; margin:0 0 16px; display:flex; align-items:center; gap:10px;}
-  h2 .dot{width:8px; height:8px; border-radius:50%; background:var(--cyan); display:inline-block;}
+  .wrap{position:relative; z-index:2; max-width:1120px; margin:0 auto; padding:0 24px 120px;}
 
-  .pipeline{display:grid; grid-template-columns:repeat(5,1fr); gap:10px;}
-  .step{background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px 12px; text-align:center; font-size:13px;}
-  .step .n{color:var(--muted); font-size:11px; letter-spacing:.08em;}
-  .step b{display:block; margin:6px 0 4px; font-size:14px;}
-  .arrow{display:flex; align-items:center; justify-content:center; color:var(--muted);}
+  /* ───────── nav ───────── */
+  nav{
+    position:sticky; top:0; z-index:50; display:flex; align-items:center; justify-content:space-between;
+    padding:16px 24px; margin:0 -24px 0; backdrop-filter:blur(18px) saturate(140%); -webkit-backdrop-filter:blur(18px) saturate(140%);
+    background:rgba(6,10,20,0.55); border-bottom:1px solid var(--glass-border);
+  }
+  .brand{display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:-.01em;}
+  .brand-mark{width:30px; height:30px; border-radius:9px; display:grid; place-items:center; font-size:14px;
+    background:linear-gradient(135deg, var(--violet), var(--cyan)); color:#04070d; font-weight:800;}
+  .navlinks{display:flex; gap:28px; font-size:13.5px; color:var(--ink-dim);}
+  .navlinks a{color:inherit; text-decoration:none; transition:color .2s;}
+  .navlinks a:hover{color:var(--ink);}
+  .nav-cta{display:flex; gap:10px;}
 
+  /* ───────── glass primitives ───────── */
+  .glass{
+    position:relative; background:var(--glass-bg); border:1px solid var(--glass-border);
+    border-radius:var(--radius); backdrop-filter:blur(22px) saturate(160%); -webkit-backdrop-filter:blur(22px) saturate(160%);
+    box-shadow: var(--shadow-lg), inset 0 1px 0 0 rgba(255,255,255,0.06);
+    transition: border-color .25s ease, background .25s ease, transform .25s ease, box-shadow .25s ease;
+  }
+  .glass::before{
+    content:""; position:absolute; inset:0; border-radius:inherit; padding:1px;
+    background:linear-gradient(135deg, rgba(255,255,255,0.22), transparent 40%, transparent 60%, rgba(255,255,255,0.08));
+    -webkit-mask:linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite:xor; mask-composite:exclude; pointer-events:none;
+  }
+  .glass:hover{border-color:var(--glass-border-hi); background:var(--glass-bg-hover); transform:translateY(-3px);}
+  .btn{
+    display:inline-flex; align-items:center; gap:8px; padding:11px 20px; border-radius:12px;
+    font-size:13.5px; font-weight:600; text-decoration:none; border:1px solid var(--glass-border);
+    color:var(--ink); background:var(--glass-bg); backdrop-filter:blur(14px);
+    transition:all .2s ease; cursor:pointer;
+  }
+  .btn:hover{border-color:var(--glass-border-hi); background:var(--glass-bg-hover); transform:translateY(-2px);}
+  .btn.primary{
+    background:linear-gradient(135deg, var(--violet), var(--cyan)); color:#04070d; border:none;
+    box-shadow:0 10px 30px -10px rgba(155,123,255,.55);
+  }
+  .btn.primary:hover{box-shadow:0 14px 36px -10px rgba(73,232,255,.6); transform:translateY(-2px);}
+  .btn svg{width:14px; height:14px;}
+
+  /* ───────── hero ───────── */
+  header.hero{padding:96px 0 56px; text-align:center;}
+  .eyebrow{
+    display:inline-flex; align-items:center; gap:8px; padding:6px 14px; border-radius:999px;
+    font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--cyan);
+    border:1px solid rgba(73,232,255,.28); background:rgba(73,232,255,.06); margin-bottom:28px;
+  }
+  .eyebrow .pulse{width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 0 0 rgba(57,255,180,.6); animation:pulse 2s infinite;}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(57,255,180,.55);}70%{box-shadow:0 0 0 9px rgba(57,255,180,0);}100%{box-shadow:0 0 0 0 rgba(57,255,180,0);}}
+  h1{font-size:clamp(34px,5.4vw,60px); line-height:1.06; margin:0 0 20px; letter-spacing:-.025em; font-weight:800;
+    background:linear-gradient(180deg, #ffffff 10%, #c7d2f0 100%); -webkit-background-clip:text; background-clip:text; color:transparent;}
+  h1 .accent{background:linear-gradient(120deg, var(--cyan), var(--violet)); -webkit-background-clip:text; background-clip:text; color:transparent;}
+  .sub{color:var(--ink-dim); max-width:640px; margin:0 auto; font-size:17px;}
+  .hero-actions{margin-top:36px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap;}
+
+  /* ───────── stat strip ───────── */
+  .stats{display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin:64px 0;}
+  .stat{padding:26px 20px; text-align:center;}
+  .stat b{display:block; font-size:30px; font-weight:800; margin-bottom:6px; letter-spacing:-.02em;}
+  .stat span{color:var(--ink-faint); font-size:12.5px;}
+  .stat.c1 b{color:var(--cyan);} .stat.c2 b{color:var(--green);} .stat.c3 b{color:var(--amber);} .stat.c4 b{color:var(--rose);}
+
+  section{margin:88px 0; position:relative;}
+  .section-head{margin-bottom:34px;}
+  .section-kicker{font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-faint); margin-bottom:10px;}
+  h2{font-size:28px; margin:0; font-weight:800; letter-spacing:-.02em;}
+  .section-sub{color:var(--ink-dim); font-size:14.5px; margin-top:10px; max-width:600px;}
+
+  /* ───────── pipeline ───────── */
+  .pipeline{display:grid; grid-template-columns:repeat(5,1fr); gap:14px;}
+  .step{padding:22px 16px; text-align:center;}
+  .step .n{color:var(--ink-faint); font-size:11px; letter-spacing:.1em; font-weight:700; margin-bottom:10px;}
+  .step .ic{width:38px; height:38px; margin:0 auto 12px; border-radius:11px; display:grid; place-items:center;
+    background:linear-gradient(135deg, rgba(155,123,255,.22), rgba(73,232,255,.14)); font-size:17px;}
+  .step b{display:block; margin-bottom:5px; font-size:14px;}
+  .step p{margin:0; font-size:12px; color:var(--ink-faint); line-height:1.45;}
+  .pipeline-flow{display:flex; align-items:center; gap:6px; margin:6px 0;}
+  .pipeline-flow .line{height:1px; flex:1; background:linear-gradient(90deg, transparent, var(--glass-border-hi), transparent);}
+
+  /* ───────── highlight cards ───────── */
   .grid2{display:grid; grid-template-columns:1fr 1fr; gap:18px;}
-  .card{background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:20px;}
-  .card h3{margin:0 0 10px; font-size:15px; color:var(--cyan);}
-  .card ul{margin:0; padding-left:18px; color:var(--muted); font-size:13.5px;}
-  .card li{margin:6px 0;}
+  .card{padding:26px;}
+  .card-top{display:flex; align-items:center; gap:12px; margin-bottom:14px;}
+  .card-ic{width:36px; height:36px; border-radius:10px; display:grid; place-items:center; font-size:16px; flex-shrink:0;
+    background:linear-gradient(135deg, rgba(73,232,255,.18), rgba(155,123,255,.1));}
+  .card h3{margin:0; font-size:15.5px; font-weight:700;}
+  .card ul{margin:0; padding-left:18px; color:var(--ink-dim); font-size:13.5px;}
+  .card li{margin:7px 0;}
+  .card li code{color:var(--cyan); font-size:12px;}
 
-  table{width:100%; border-collapse:collapse; font-size:13.5px;}
-  th,td{text-align:left; padding:9px 10px; border-bottom:1px solid var(--border);}
-  th{color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em;}
-  .pill{display:inline-block; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:600;}
-  .pill.kept{background:rgba(46,255,176,.12); color:var(--green);}
-  .pill.easy{background:rgba(124,255,140,.12); color:var(--mint);}
-  .pill.medium{background:rgba(56,225,255,.12); color:var(--cyan);}
-  .pill.hard{background:rgba(255,178,62,.12); color:var(--amber);}
+  /* ───────── terminal / code block ───────── */
+  .term{padding:0; overflow:hidden;}
+  .term-bar{display:flex; align-items:center; gap:8px; padding:12px 16px; border-bottom:1px solid var(--glass-border);}
+  .term-dot{width:10px; height:10px; border-radius:50%;}
+  .term-dot.r{background:#ff6159;} .term-dot.y{background:#ffbd2e;} .term-dot.g{background:#28ca41;}
+  .term-title{margin-left:8px; font-size:12px; color:var(--ink-faint);}
+  .term pre{margin:0; padding:20px 22px; font-size:12.8px; line-height:1.75; overflow-x:auto; color:#c9d4f0;}
+  .term .c1{color:var(--green);} .term .c2{color:var(--cyan);} .term .c3{color:var(--ink-faint);} .term .c4{color:var(--amber);}
 
-  .note{font-size:12.5px; color:var(--muted); border-left:2px solid var(--violet); padding-left:12px; margin-top:16px;}
-  code{background:#0c1324; border:1px solid var(--border); padding:2px 6px; border-radius:6px; font-size:12.5px;}
-  footer{text-align:center; color:var(--muted); font-size:12.5px; margin-top:70px;}
+  /* ───────── results table ───────── */
+  .table-wrap{padding:8px; overflow-x:auto;}
+  table{width:100%; border-collapse:collapse; font-size:13.5px; min-width:520px;}
+  th,td{text-align:left; padding:13px 16px;}
+  thead th{color:var(--ink-faint); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.06em; border-bottom:1px solid var(--glass-border);}
+  tbody tr{border-bottom:1px solid rgba(255,255,255,0.05); transition:background .15s;}
+  tbody tr:hover{background:rgba(255,255,255,0.03);}
+  tbody tr:last-child{border-bottom:none;}
+  .pill{display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:600;}
+  .pill.kept{background:rgba(57,255,180,.1); color:var(--green); border:1px solid rgba(57,255,180,.25);}
+  .pill.excl{background:rgba(255,193,94,.08); color:var(--amber); border:1px solid rgba(255,193,94,.2);}
+  .pill.easy{background:rgba(73,232,255,.08); color:var(--cyan);}
+  .pill.medium{background:rgba(155,123,255,.12); color:var(--violet);}
+  .pill.hard{background:rgba(255,126,182,.1); color:var(--rose);}
+  .note{font-size:12.8px; color:var(--ink-faint); border-left:2px solid var(--violet); padding:4px 0 4px 14px; margin-top:20px;}
 
-  @media (max-width:760px){
+  footer{text-align:center; color:var(--ink-faint); font-size:13px; padding-top:40px; border-top:1px solid var(--glass-border);}
+  footer a{color:var(--ink-dim); text-decoration:none;} footer a:hover{color:var(--cyan);}
+
+  @media (max-width:860px){
     .stats{grid-template-columns:repeat(2,1fr);}
-    .pipeline{grid-template-columns:1fr; }
-    .arrow{transform:rotate(90deg);}
+    .pipeline{grid-template-columns:1fr;}
+    .pipeline-flow{display:none;}
     .grid2{grid-template-columns:1fr;}
+    .navlinks{display:none;}
+    header.hero{padding:64px 0 32px;}
   }
 </style>
 </head>
 <body>
+
+<div class="mesh"></div>
+<div class="mesh-mid"></div>
+<div class="grid-overlay"></div>
+<div class="noise"></div>
+
+<nav>
+  <div class="brand"><span class="brand-mark">TF</span> TaskForge</div>
+  <div class="navlinks">
+    <a href="#pipeline">Pipeline</a>
+    <a href="#engineering">Engineering</a>
+    <a href="#run">Latest run</a>
+  </div>
+  <div class="nav-cta">
+    <a class="btn" href="https://github.com/gbabhi125-svg/task-forge" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</nav>
+
 <div class="wrap">
 
-  <header>
-    <div class="kicker">RLVR Data Engineering</div>
-    <h1>TaskForge</h1>
-    <p class="sub">Curates coding tasks for reinforcement-learning-from-verifiable-rewards post-training:
-      keeps only problems where a golden solution verifiably passes but a target model's own attempts don't —
-      sandboxed, deduped, and reproducible.</p>
-    <div class="links">
-      <a class="btn primary" href="https://github.com/gbabhi125-svg/task-forge" target="_blank" rel="noopener">View source</a>
-      <a class="btn ghost" href="#pipeline">How it works</a>
+  <header class="hero">
+    <div class="eyebrow"><span class="pulse"></span>RLVR Data Engineering · Sandboxed &amp; Tested</div>
+    <h1>Curate coding tasks a<br/>model can't <span class="accent">quietly cheat on.</span></h1>
+    <p class="sub">TaskForge verifies a golden solution, samples a target model's attempts under real
+      resource limits, keeps only the problems it actually fails, and dedupes near-identical tasks by
+      both wording and solution shape — so your RLVR data stays signal, not noise.</p>
+    <div class="hero-actions">
+      <a class="btn primary" href="https://github.com/gbabhi125-svg/task-forge" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 00-2.53 15.59c.4.07.55-.17.55-.38l-.01-1.49c-2.01.44-2.61-.86-2.76-1.2-.1-.25-.5-1.02-.86-1.22-.3-.17-.7-.57-.01-.58.65-.01 1.11.59 1.26.84.74 1.24 1.92.89 2.39.68.07-.53.29-.89.52-1.1-1.8-.2-3.7-.9-3.7-4.02 0-.89.32-1.61.84-2.18-.08-.2-.37-1.03.08-2.15 0 0 .67-.21 2.2.84a7.4 7.4 0 014 0c1.53-1.05 2.2-.84 2.2-.84.45 1.12.17 1.95.08 2.15.52.57.84 1.28.84 2.18 0 3.13-1.91 3.82-3.72 4.02.3.26.56.76.56 1.54l-.01 2.29c0 .21.15.46.55.38A8 8 0 008 0z"/></svg>
+        View source
+      </a>
+      <a class="btn" href="#run">See latest curation run →</a>
     </div>
   </header>
 
   <div class="stats">
-    <div class="stat c1"><b>18</b><span>seed tasks</span></div>
-    <div class="stat c2"><b>15</b><span>curated &amp; kept</span></div>
-    <div class="stat c3"><b>3×</b><span>pass@k sampling</span></div>
-    <div class="stat c4"><b>2</b><span>similarity signals for dedupe</span></div>
+    <div class="glass stat c1"><b>18</b><span>seed tasks processed</span></div>
+    <div class="glass stat c2"><b>15 / 18</b><span>curated &amp; kept</span></div>
+    <div class="glass stat c3"><b>3×</b><span>pass@k sampling per task</span></div>
+    <div class="glass stat c4"><b>17</b><span>automated tests, all green</span></div>
   </div>
 
   <section id="pipeline">
-    <h2><span class="dot"></span>Pipeline</h2>
-    <div class="pipeline">
-      <div class="step"><div class="n">01</div><b>Verify</b>golden solution passes its own tests</div>
-      <div class="arrow">→</div>
-      <div class="step"><div class="n">02</div><b>Sample</b>target model, k attempts per task</div>
-      <div class="arrow">→</div>
-      <div class="step"><div class="n">03</div><b>Filter</b>keep only tasks the target fails</div>
+    <div class="section-head">
+      <div class="section-kicker">How it works</div>
+      <h2>Five stages, one verifiable signal</h2>
+      <p class="section-sub">Every task that survives the pipeline comes with proof: a golden solution that passes, and a target model that measurably doesn't.</p>
     </div>
-    <div class="pipeline" style="margin-top:10px">
-      <div class="step"><div class="n">04</div><b>Dedupe</b>wording + solution-shape similarity</div>
-      <div class="arrow">→</div>
-      <div class="step"><div class="n">05</div><b>Report</b>structured JSONL + Markdown summary</div>
-      <div class="arrow" style="visibility:hidden">→</div>
-      <div class="step" style="visibility:hidden"></div>
+    <div class="pipeline">
+      <div class="glass step"><div class="n">01</div><div class="ic">✅</div><b>Verify</b><p>Golden solution runs against its own tests in a clean sandbox</p></div>
+      <div class="glass step"><div class="n">02</div><div class="ic">🎯</div><b>Sample</b><p>Target model attempts the task k times, independently seeded</p></div>
+      <div class="glass step"><div class="n">03</div><div class="ic">🔍</div><b>Filter</b><p>Keep only tasks where the target's attempts fail the tests</p></div>
+      <div class="glass step"><div class="n">04</div><div class="ic">🧬</div><b>Dedupe</b><p>Cross-check prompt wording and solution AST shape</p></div>
+      <div class="glass step"><div class="n">05</div><div class="ic">📦</div><b>Ship</b><p>Structured JSONL dataset plus a human-readable report</p></div>
     </div>
   </section>
 
-  <section>
-    <h2><span class="dot"></span>Engineering highlights</h2>
+  <section id="engineering">
+    <div class="section-head">
+      <div class="section-kicker">Under the hood</div>
+      <h2>Built to survive untrusted code</h2>
+      <p class="section-sub">A curation pipeline runs arbitrary model output as its core job. Every design decision here assumes that output is adversarial or just broken.</p>
+    </div>
     <div class="grid2">
-      <div class="card">
-        <h3>Sandboxed execution</h3>
+      <div class="glass card">
+        <div class="card-top"><div class="card-ic">🔒</div><h3>Sandboxed execution</h3></div>
         <ul>
-          <li>Every attempt runs in its own subprocess, never the curator process</li>
-          <li>CPU-time &amp; memory caps via <code>RLIMIT_CPU</code> / <code>RLIMIT_AS</code>, not just a wall-clock timeout</li>
-          <li>Runs under <code>python -I</code> so a candidate can't import a module planted in the working directory</li>
-          <li>Syntax errors, timeouts, OOM and assertion failures are reported as distinct outcomes</li>
+          <li>Every attempt runs in its own subprocess — never inside the curator process</li>
+          <li>Hard caps via <code>RLIMIT_CPU</code> / <code>RLIMIT_AS</code> / <code>RLIMIT_NPROC</code>, not just a wall-clock timeout</li>
+          <li>Runs under <code>python -I -B</code> so a candidate can't import a module planted in the working directory</li>
+          <li>Timeouts, OOM, syntax errors and assertion failures are distinct, reported outcomes</li>
         </ul>
       </div>
-      <div class="card">
-        <h3>Generic, not pattern-matched</h3>
+      <div class="glass card">
+        <div class="card-top"><div class="card-ic">🧪</div><h3>Generic, not pattern-matched</h3></div>
         <ul>
-          <li>The offline target-model stand-in mutates golden solutions at the AST level — comparator flips, boolean-op swaps, off-by-one shifts</li>
-          <li>Same code path for every problem shape; no special-casing per task</li>
-          <li>pass@k sampling (not single-shot) so "stumps the model" is measured, not guessed</li>
+          <li>The offline target-model stand-in mutates golden solutions at the <code>ast</code> level — comparator flips, boolean-op swaps, off-by-one shifts</li>
+          <li>One code path for every problem shape; no per-task special-casing</li>
+          <li>pass@k sampling — "stumps the model" is measured over k tries, not guessed from one</li>
         </ul>
       </div>
-      <div class="card">
-        <h3>Dedup on two axes</h3>
+      <div class="glass card">
+        <div class="card-top"><div class="card-ic">🧬</div><h3>Dedup on two independent axes</h3></div>
         <ul>
           <li>Shingled-Jaccard similarity over prompt wording</li>
-          <li>AST structural signature over the solution shape</li>
-          <li>Catches a reworded copy of a problem even with renamed variables</li>
+          <li>AST structural signature over the solution's shape</li>
+          <li>Catches a reworded copy of a problem even with renamed variables and swapped phrasing</li>
         </ul>
       </div>
-      <div class="card">
-        <h3>Shippable, not a notebook</h3>
+      <div class="glass card">
+        <div class="card-top"><div class="card-ic">🚀</div><h3>Shippable, not a notebook</h3></div>
         <ul>
-          <li>Typed config (Pydantic) + CLI + YAML, parallel across tasks</li>
+          <li>Typed config (Pydantic) + CLI + YAML, parallelized across tasks</li>
           <li>17 automated tests: sandbox containment, mutator genericity, dedupe correctness, full pipeline</li>
-          <li>Dockerized, CI-tested on 3 Python versions on every push</li>
+          <li>Dockerized, CI-tested across three Python versions on every push</li>
         </ul>
       </div>
     </div>
   </section>
 
   <section>
-    <h2><span class="dot"></span>Latest curation run</h2>
-    <table>
-      <thead><tr><th>Task</th><th>Difficulty</th><th>Target pass rate</th><th>Verdict</th></tr></thead>
-      <tbody id="runTable"></tbody>
-    </table>
-    <p class="note">Two tasks (<code>valid_anagram</code>, <code>check_anagram_pair</code>) were excluded as
-      "too easy" — their mutated attempts happened to still satisfy the given tests on this run. One task
-      (<code>_canary_broken_golden</code>) is a deliberately broken "golden" solution left in the seed bank on
-      purpose, to prove the pipeline flags bad task-bank entries instead of silently shipping them.</p>
+    <div class="section-head">
+      <div class="section-kicker">Run it yourself</div>
+      <h2>One command, structured output</h2>
+    </div>
+    <div class="glass term">
+      <div class="term-bar"><span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span><span class="term-title mono">terminal</span></div>
+      <pre class="mono"><span class="c3"># clone and install</span>
+<span class="c2">$</span> git clone https://github.com/gbabhi125-svg/task-forge.git &amp;&amp; cd task-forge
+<span class="c2">$</span> pip install -e .
+
+<span class="c3"># curate the seed task bank</span>
+<span class="c2">$</span> taskforge --config config.yaml
+<span class="c1">Curated 15/18 tasks -&gt; output/curated_dataset.jsonl</span>
+<span class="c1">Report written to output/report.md</span>
+
+<span class="c3"># run the test suite</span>
+<span class="c2">$</span> pytest -q
+<span class="c1">17 passed</span> <span class="c4">in 2.4s</span></pre>
+    </div>
   </section>
 
-  <footer>TaskForge — part of an ongoing series of infrastructure &amp; AI-systems projects. Source on <a href="https://github.com/gbabhi125-svg/task-forge" style="color:var(--cyan)">GitHub</a>.</footer>
+  <section id="run">
+    <div class="section-head">
+      <div class="section-kicker">Verified output</div>
+      <h2>Latest curation run</h2>
+      <p class="section-sub">Real numbers from the seed task bank — regenerated from source, not hand-written.</p>
+    </div>
+    <div class="glass table-wrap">
+      <table>
+        <thead><tr><th>Task</th><th>Difficulty</th><th>Target pass rate</th><th>Verdict</th></tr></thead>
+        <tbody id="runTable"></tbody>
+      </table>
+    </div>
+    <p class="note">Two tasks (<code>valid_anagram</code>, <code>check_anagram_pair</code>) were excluded as
+      "too easy" — their mutated attempts happened to still satisfy the given tests on this run. One task
+      (<code>_canary_broken_golden</code>) is a deliberately broken "golden" solution left in the seed bank
+      on purpose, to prove the pipeline flags bad task-bank entries instead of silently shipping them.</p>
+  </section>
+
+  <footer>
+    TaskForge — part of an ongoing series of infrastructure &amp; AI-systems projects.
+    Source on <a href="https://github.com/gbabhi125-svg/task-forge" target="_blank" rel="noopener">GitHub</a>.
+  </footer>
 </div>
 
 <script>
@@ -189,13 +366,17 @@ const RUN = [
   ["_canary_broken_golden","easy",null,"excluded_golden_failed"],
 ];
 const tbody = document.getElementById("runTable");
-tbody.innerHTML = RUN.map(([id, diff, rate, verdict]) => `
-  <tr>
-    <td><code>${id}</code></td>
+tbody.innerHTML = RUN.map(([id, diff, rate, verdict]) => {
+  const verdictHtml = verdict === "kept"
+    ? '<span class="pill kept">● kept</span>'
+    : `<span class="pill excl">${verdict.replace("excluded_", "").replace("_"," ")}</span>`;
+  return `<tr>
+    <td><code class="mono">${id}</code></td>
     <td><span class="pill ${diff}">${diff}</span></td>
     <td>${rate === null ? "—" : rate + "%"}</td>
-    <td>${verdict === "kept" ? '<span class="pill kept">kept</span>' : `<span style="color:var(--muted)">${verdict}</span>`}</td>
-  </tr>`).join("");
+    <td>${verdictHtml}</td>
+  </tr>`;
+}).join("");
 </script>
 </body>
 </html>
