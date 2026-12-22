@@ -1,0 +1,681 @@
+{
+  "generated_at": "2026-12-22 10:38 UTC",
+  "commit": "08f8ae6",
+  "config": {
+    "attempts_per_task": 3,
+    "pass_rate_threshold": 0.0,
+    "dedupe_threshold": 0.85,
+    "timeout_s": 5.0,
+    "memory_limit_mb": 256,
+    "target_provider": "offline",
+    "seed": 1337
+  },
+  "summary": {
+    "total": 18,
+    "kept": 15,
+    "by_verdict": {
+      "kept": 15,
+      "excluded_too_easy": 2,
+      "excluded_golden_failed": 1
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "two_sum",
+      "difficulty": "easy",
+      "tags": [
+        "arrays",
+        "hashmap"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.021,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.034,
+          "detail": "KeyError: 16"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.045,
+          "detail": "TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.044,
+          "detail": "TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.0
+    },
+    {
+      "task_id": "is_balanced_parens",
+      "difficulty": "easy",
+      "tags": [
+        "stack",
+        "strings"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.019,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.036,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.032,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.043,
+          "detail": "AssertionError"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.00847457627118644
+    },
+    {
+      "task_id": "binary_search",
+      "difficulty": "medium",
+      "tags": [
+        "search",
+        "arrays"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.02,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "timeout",
+          "duration_s": 5.007,
+          "detail": "Timed out"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.035,
+          "detail": "IndexError: list index out of range"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.04,
+          "detail": "AssertionError"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.022727272727272728
+    },
+    {
+      "task_id": "longest_common_subsequence",
+      "difficulty": "hard",
+      "tags": [
+        "dp",
+        "strings"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.021,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.046,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.031,
+          "detail": "IndexError: list index out of range"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.036,
+          "detail": "AssertionError"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.05963302752293578
+    },
+    {
+      "task_id": "merge_intervals",
+      "difficulty": "medium",
+      "tags": [
+        "intervals",
+        "sorting"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.017,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.035,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.039,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.033,
+          "detail": "TypeError: can only concatenate list (not \"int\") to list"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.016666666666666666
+    },
+    {
+      "task_id": "detect_cycle_linked_list",
+      "difficulty": "medium",
+      "tags": [
+        "linked-list",
+        "two-pointer"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.017,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.033,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.034,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.029,
+          "detail": "AttributeError: 'NoneType' object has no attribute 'next'"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.029411764705882353
+    },
+    {
+      "task_id": "topological_sort",
+      "difficulty": "hard",
+      "tags": [
+        "graph",
+        "sorting"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.02,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.03,
+          "detail": "ValueError: 0 is not in list"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.031,
+          "detail": "ValueError: cycle detected"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.037,
+          "detail": "TypeError: can only concatenate list (not \"int\") to list"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.03167420814479638
+    },
+    {
+      "task_id": "fizzbuzz",
+      "difficulty": "easy",
+      "tags": [
+        "basics"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.018,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.036,
+          "detail": "TypeError: can only concatenate list (not \"int\") to list"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.032,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.036,
+          "detail": "AssertionError"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.035398230088495575
+    },
+    {
+      "task_id": "matrix_rotate_90",
+      "difficulty": "medium",
+      "tags": [
+        "matrix"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.018,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.035,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.037,
+          "detail": "TypeError: can only concatenate list (not \"int\") to list"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.037,
+          "detail": "TypeError: can only concatenate list (not \"int\") to list"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.0603448275862069
+    },
+    {
+      "task_id": "longest_increasing_subsequence",
+      "difficulty": "hard",
+      "tags": [
+        "dp",
+        "binary-search"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.019,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.032,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.042,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.045,
+          "detail": "AssertionError"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.19047619047619047
+    },
+    {
+      "task_id": "valid_anagram",
+      "difficulty": "easy",
+      "tags": [
+        "strings",
+        "hashmap"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.02,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": true,
+          "status": "passed",
+          "duration_s": 0.018,
+          "detail": ""
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.033,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.038,
+          "detail": "AssertionError"
+        }
+      ],
+      "pass_rate": 0.3333333333333333,
+      "verdict": "excluded_too_easy",
+      "duplicate_of": null,
+      "near_duplicate_score": null
+    },
+    {
+      "task_id": "check_anagram_pair",
+      "difficulty": "easy",
+      "tags": [
+        "strings",
+        "hashmap"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.021,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": true,
+          "status": "passed",
+          "duration_s": 0.022,
+          "detail": ""
+        },
+        {
+          "source": "offline_mutator",
+          "passed": true,
+          "status": "passed",
+          "duration_s": 0.021,
+          "detail": ""
+        },
+        {
+          "source": "offline_mutator",
+          "passed": true,
+          "status": "passed",
+          "duration_s": 0.019,
+          "detail": ""
+        }
+      ],
+      "pass_rate": 1.0,
+      "verdict": "excluded_too_easy",
+      "duplicate_of": null,
+      "near_duplicate_score": null
+    },
+    {
+      "task_id": "trapping_rain_water",
+      "difficulty": "hard",
+      "tags": [
+        "arrays",
+        "two-pointer"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.016,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.033,
+          "detail": "IndexError: list index out of range"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.035,
+          "detail": "IndexError: list index out of range"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.037,
+          "detail": "IndexError: list index out of range"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.08856088560885608
+    },
+    {
+      "task_id": "kth_largest",
+      "difficulty": "medium",
+      "tags": [
+        "heap"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.018,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.041,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.041,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.044,
+          "detail": "AssertionError"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.028985507246376812
+    },
+    {
+      "task_id": "word_break",
+      "difficulty": "hard",
+      "tags": [
+        "dp",
+        "strings"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.019,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.038,
+          "detail": "IndexError: list assignment index out of range"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.034,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.042,
+          "detail": "AssertionError"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.09545454545454546
+    },
+    {
+      "task_id": "gcd_of_list",
+      "difficulty": "easy",
+      "tags": [
+        "math"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.021,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.038,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.043,
+          "detail": "AssertionError"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.042,
+          "detail": "AssertionError"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.05263157894736842
+    },
+    {
+      "task_id": "sliding_window_max",
+      "difficulty": "hard",
+      "tags": [
+        "deque",
+        "sliding-window"
+      ],
+      "golden_status": "passed",
+      "golden_passed": true,
+      "golden_duration_s": 0.026,
+      "attempts": [
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.043,
+          "detail": "IndexError: deque index out of range"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "runtime_error",
+          "duration_s": 0.042,
+          "detail": "TypeError: can only concatenate list (not \"int\") to list"
+        },
+        {
+          "source": "offline_mutator",
+          "passed": false,
+          "status": "assertion_error",
+          "duration_s": 0.043,
+          "detail": "AssertionError"
+        }
+      ],
+      "pass_rate": 0.0,
+      "verdict": "kept",
+      "duplicate_of": null,
+      "near_duplicate_score": 0.07142857142857142
+    },
+    {
+      "task_id": "_canary_broken_golden",
+      "difficulty": "easy",
+      "tags": [
+        "qa-canary"
+      ],
+      "golden_status": "assertion_error",
+      "golden_passed": false,
+      "golden_duration_s": 0.042,
+      "attempts": [],
+      "pass_rate": 0.0,
+      "verdict": "excluded_golden_failed",
+      "duplicate_of": null,
+      "near_duplicate_score": null
+    }
+  ]
+}

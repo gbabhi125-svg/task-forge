@@ -42,6 +42,7 @@ pipeline automates.
 - [The Sandbox](#-the-sandbox)
 - [Dedup On Two Independent Axes](#-dedup-on-two-independent-axes)
 - [Latest Curation Run](#-latest-curation-run)
+- [Run It In Your Browser](#-run-it-in-your-browser)
 - [Findings](#-findings)
 - [Known Limitations](#-known-limitations)
 - [Tech Stack](#-tech-stack)
@@ -277,6 +278,47 @@ Regenerated from source on every README update — not hand-written.
 
 ---
 
+## 🖥 Run It In Your Browser
+
+The [showcase page](https://task-forge-gbabhi125-svgs-projects.vercel.app) runs the
+pipeline two ways, and is explicit about which is which.
+
+| Mode | What it actually does | Sandbox |
+|---|---|---|
+| **Replay recorded run** | Plays back a run of the production pipeline captured by `scripts/record_run.py` — real per-attempt failures, real durations, recorded commit and timestamp shown on the page | the real one: subprocess + `RLIMIT_CPU`/`AS`/`NPROC` |
+| **Run live in your browser** | Downloads CPython compiled to WebAssembly (Pyodide, ~12 MB, first run only) and executes the curation logic in the visitor's own tab | the browser's WASM sandbox + an interpreter step budget |
+
+**Why there is no "run it on the server" button.** Curating RLVR data means
+executing untrusted, model-generated code. Exposing that as a public endpoint
+means hosting a remote code execution service and defending it. Pushing the
+execution into the visitor's own browser sandbox removes the attack surface
+instead of guarding it — no backend, no queue, no rate limiting, no key to
+leak, and nothing of mine for a visitor's code to reach.
+
+**The honest caveat.** WebAssembly has no `subprocess` and no `resource`
+module, so the production process-level sandbox cannot exist in a browser.
+`web/pyodide_runner.py` substitutes a `sys.settrace` step budget — enough to
+stop an off-by-one mutation that turned a loop bound into an infinite loop
+from freezing the tab, but *not* the same guarantee as an OS-enforced memory
+cap. The page says so where a visitor will read it.
+
+**Why you can trust the live numbers.** The browser runner duplicates the
+mutation and dedupe logic rather than importing it, and duplicated logic
+drifts. So `tests/test_browser_parity.py` pins the two together on the real
+task bank: same verdict and same pass rate for every task, byte-identical
+mutations for the same seed, identical dedupe scores. Change a mutation rule
+in `src/taskforge/` and forget the browser copy, and CI fails.
+
+```bash
+# regenerate the replay data and the browser's copy of the task bank
+python scripts/record_run.py
+
+# check the browser runner under plain CPython, no browser needed
+python web/pyodide_runner.py data/tasks.jsonl
+```
+
+---
+
 ## 🔍 Findings
 
 ### 1. The "too easy" exclusions are the filter working, not failing
@@ -449,8 +491,15 @@ task-forge/
 │                             # deliberately-broken golden solution
 ├── scripts/build_task_bank.py   # regenerates tasks.jsonl from readable Python
 │
-├── tests/                    # 21 tests: sandbox, mutator, providers, dedupe, pipeline
-├── web/index.html             # standalone showcase page (this live link)
+├── scripts/record_run.py        # captures a real run to web/recorded_run.json
+│
+├── tests/                    # 27 tests: sandbox, mutator, providers, dedupe,
+│                             # pipeline, and browser/CLI verdict parity
+├── web/
+│   ├── index.html             # showcase page (this live link)
+│   ├── pyodide_runner.py      # the pipeline, adapted to run in a browser tab
+│   ├── recorded_run.json       # generated: a real production run, for replay
+│   └── tasks.jsonl              # generated: copy of data/tasks.jsonl for fetch()
 │
 ├── .github/workflows/ci.yml   # pytest + full pipeline run, Python 3.10/3.11/3.12
 ├── Dockerfile                  # containerized run, non-root user
@@ -467,7 +516,7 @@ task-forge/
 pytest -q
 ```
 
-**21 tests**, covering:
+**27 tests**, covering:
 
 - Sandbox containment: timeout, OOM, syntax errors, import isolation from
   the working directory
@@ -479,6 +528,11 @@ pytest -q
 - A full pipeline run against a disposable task file, asserting the
   duplicate, the broken-golden, and the kept cases all land on the
   correct verdict
+- Browser/CLI parity: the in-browser runner must produce the same verdict and
+  pass rate as the production pipeline for every seed task, byte-identical
+  mutations for a given seed, and identical dedupe scores — so the public demo
+  cannot drift from what the CLI actually does
+- The browser step budget halting a candidate that loops forever
 
 ---
 

@@ -220,6 +220,33 @@
   .term pre{margin:0; padding:20px 22px; font-size:12.8px; line-height:1.75; overflow-x:auto; color:#ccd6f5; position:relative; z-index:2;}
   .term .c1{color:var(--green);} .term .c2{color:var(--cyan);} .term .c3{color:var(--ink-faint);} .term .c4{color:var(--amber);}
 
+  /* ───────── interactive demo ───────── */
+  .demo{padding:24px; margin-bottom:18px;}
+  .demo-modes{display:flex; gap:12px; align-items:center; flex-wrap:wrap;}
+  .demo-status{font-size:12px; color:var(--ink-faint); font-family:'JetBrains Mono', monospace; margin-left:auto;}
+  .demo-status.busy{color:var(--amber);}
+  .demo-status.ok{color:var(--green);}
+  .demo-note{font-size:12.8px; color:var(--ink-dim); line-height:1.55; margin-top:16px;
+    border-left:2px solid rgba(79,233,255,.4); padding-left:14px;}
+  .demo-note b{color:var(--ink);}
+  .cfg-chips{display:flex; gap:8px; flex-wrap:wrap; margin-top:16px;}
+  .chip{font-family:'JetBrains Mono', monospace; font-size:10.5px; padding:4px 10px; border-radius:999px;
+    background:rgba(255,255,255,.05); border:1px solid var(--glass-border); color:var(--ink-dim);}
+  .progress{height:4px; border-radius:999px; background:rgba(255,255,255,.07); margin-top:18px; overflow:hidden;}
+  .progress-bar{height:100%; width:0%; border-radius:999px; transition:width .18s linear;
+    background:linear-gradient(90deg, var(--violet), var(--cyan));}
+  .demo-counters{display:flex; gap:22px; margin-top:14px; flex-wrap:wrap;}
+  .counter{font-size:12px; color:var(--ink-faint);}
+  .counter b{font-family:'JetBrains Mono', monospace; font-size:15px; display:block; color:var(--ink);}
+  .counter.kept b{color:var(--green);} .counter.excl b{color:var(--amber);}
+  .demo-log{margin:16px 0 0; padding:14px 16px; max-height:260px; overflow-y:auto; font-size:11.8px;
+    line-height:1.6; border-radius:12px; background:rgba(0,0,0,.35); border:1px solid var(--glass-border);
+    color:#b9c4e4; white-space:pre-wrap; word-break:break-word;}
+  .demo-log:empty{display:none;}
+  .demo-log .ok{color:var(--green);} .demo-log .warn{color:var(--amber);}
+  .demo-log .info{color:var(--cyan);} .demo-log .dim{color:var(--ink-faint);}
+  .demo-log .bad{color:var(--rose);}
+
   /* ───────── results table ───────── */
   .table-wrap{padding:8px; overflow-x:auto;}
   table{width:100%; border-collapse:collapse; font-size:13.5px; min-width:520px; position:relative; z-index:2;}
@@ -290,7 +317,7 @@
     <div class="glass stat c1"><b>18</b><span>seed tasks processed</span></div>
     <div class="glass stat c2"><b>15 / 18</b><span>curated &amp; kept</span></div>
     <div class="glass stat c3"><b>4</b><span>target-model providers</span></div>
-    <div class="glass stat c4"><b>21</b><span>automated tests, all green</span></div>
+    <div class="glass stat c4"><b>27</b><span>automated tests, all green</span></div>
   </div>
 
   <section id="pipeline">
@@ -374,7 +401,7 @@
         <div class="card-top"><div class="card-ic">🚀</div><h3>Shippable, not a notebook</h3></div>
         <ul>
           <li>Typed config (Pydantic) + CLI + YAML, parallelized across tasks</li>
-          <li>21 automated tests: sandbox containment, mutator genericity, provider error handling, dedupe correctness, full pipeline</li>
+          <li>27 automated tests: sandbox containment, mutator genericity, provider error handling, dedupe correctness, full pipeline, and browser/CLI verdict parity</li>
           <li>Dockerized, CI-tested across three Python versions on every push</li>
         </ul>
       </div>
@@ -402,26 +429,56 @@
 
 <span class="c3"># run the test suite</span>
 <span class="c2">$</span> pytest -q
-<span class="c1">21 passed</span> <span class="c4">in 2.4s</span></pre>
+<span class="c1">27 passed</span> <span class="c4">in 7.7s</span></pre>
     </div>
   </section>
 
   <section id="run">
     <div class="section-head">
-      <div class="section-kicker">Verified output</div>
-      <h2>Latest curation run</h2>
-      <p class="section-sub">Real numbers from the seed task bank — regenerated from source, not hand-written.</p>
+      <div class="section-kicker">See it work</div>
+      <h2>Watch it curate</h2>
+      <p class="section-sub">Two ways to see the pipeline run on the seed task bank. Neither one sends
+        anything to a server — there is no backend to attack and no queue to wait in.</p>
     </div>
+
+    <div class="glass demo">
+      <div class="demo-modes">
+        <button class="btn primary" id="btnReplay" type="button">▶ Replay recorded run</button>
+        <button class="btn" id="btnLive" type="button">⚡ Run live in your browser</button>
+        <span class="demo-status" id="demoStatus">ready</span>
+      </div>
+      <div class="demo-note" id="demoNote">
+        <b>Replay</b> plays back a recorded run of the production pipeline — real subprocess sandbox,
+        real <code>RLIMIT</code> caps, real per-attempt failures. Instant, nothing executes now.
+        <b>Live</b> downloads a Python runtime compiled to WebAssembly (~12&nbsp;MB, first run only) and
+        executes the real curation logic in this tab.
+      </div>
+      <div class="cfg-chips" id="cfgChips"></div>
+      <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+      <div class="demo-counters">
+        <div class="counter">processed<b id="cProcessed">0</b></div>
+        <div class="counter kept">kept<b id="cKept">0</b></div>
+        <div class="counter excl">excluded<b id="cExcl">0</b></div>
+        <div class="counter">attempts run<b id="cAttempts">0</b></div>
+      </div>
+      <pre class="demo-log mono" id="demoLog"></pre>
+    </div>
+
     <div class="glass table-wrap">
       <table>
         <thead><tr><th>Task</th><th>Difficulty</th><th>Target pass rate</th><th>Verdict</th></tr></thead>
         <tbody id="runTable"></tbody>
       </table>
     </div>
-    <p class="note">Two tasks (<code>valid_anagram</code>, <code>check_anagram_pair</code>) were excluded as
-      "too easy" — their mutated attempts happened to still satisfy the given tests on this run. One task
-      (<code>_canary_broken_golden</code>) is a deliberately broken "golden" solution left in the seed bank
-      on purpose, to prove the pipeline flags bad task-bank entries instead of silently shipping them.</p>
+    <p class="note">Two tasks (<code>valid_anagram</code>, <code>check_anagram_pair</code>) are excluded as
+      "too easy" — their mutated attempts still satisfy the given tests, so they carry no training signal.
+      One task (<code>_canary_broken_golden</code>) is a deliberately broken "golden" solution left in the
+      seed bank on purpose, to prove the pipeline flags bad task-bank entries instead of silently shipping
+      them. The live mode reaches the same verdicts as the CLI because it reuses the same mutation and
+      dedupe code; <code>tests/test_browser_parity.py</code> asserts that task-by-task on every run, so the
+      demo cannot quietly drift from the real pipeline. What it does <em>not</em> reproduce is the
+      process-level sandbox — WebAssembly has no <code>subprocess</code> or <code>RLIMIT</code>, so in the
+      browser an interpreter step budget takes its place.</p>
   </section>
 
   <footer>
@@ -431,38 +488,252 @@
 </div>
 
 <script>
-const RUN = [
-  ["two_sum","easy",0,"kept"],
-  ["is_balanced_parens","easy",0,"kept"],
-  ["binary_search","medium",0,"kept"],
-  ["longest_common_subsequence","hard",0,"kept"],
-  ["merge_intervals","medium",0,"kept"],
-  ["detect_cycle_linked_list","medium",0,"kept"],
-  ["topological_sort","hard",0,"kept"],
-  ["fizzbuzz","easy",0,"kept"],
-  ["matrix_rotate_90","medium",0,"kept"],
-  ["longest_increasing_subsequence","hard",0,"kept"],
-  ["trapping_rain_water","hard",0,"kept"],
-  ["kth_largest","medium",0,"kept"],
-  ["word_break","hard",0,"kept"],
-  ["gcd_of_list","easy",0,"kept"],
-  ["sliding_window_max","hard",0,"kept"],
-  ["valid_anagram","easy",33,"excluded_too_easy"],
-  ["check_anagram_pair","easy",100,"excluded_too_easy"],
-  ["_canary_broken_golden","easy",null,"excluded_golden_failed"],
-];
-const tbody = document.getElementById("runTable");
-tbody.innerHTML = RUN.map(([id, diff, rate, verdict]) => {
-  const verdictHtml = verdict === "kept"
-    ? '<span class="pill kept">● kept</span>'
-    : `<span class="pill excl">${verdict.replace("excluded_", "").replace("_"," ")}</span>`;
-  return `<tr>
-    <td><code class="mono">${id}</code></td>
-    <td><span class="pill ${diff}">${diff}</span></td>
-    <td>${rate === null ? "—" : rate + "%"}</td>
-    <td>${verdictHtml}</td>
-  </tr>`;
-}).join("");
+// ── Interactive curation demo ────────────────────────────────────────
+// Two modes, one renderer. Replay synthesises exactly the same event
+// shape that web/pyodide_runner.py's generator yields, so both paths
+// paint through the same code and can't drift in presentation.
+
+const PYODIDE_VERSION = "314.0.8";
+const PYODIDE_BASE = `https://cdn.jsdelivr.net/npm/pyodide@${PYODIDE_VERSION}/`;
+
+const el = (id) => document.getElementById(id);
+const tbody = el("runTable");
+const logEl = el("demoLog");
+const statusEl = el("demoStatus");
+const barEl = el("progressBar");
+const btnReplay = el("btnReplay");
+const btnLive = el("btnLive");
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+let recorded = null;
+let pyodide = null;
+let running = false;
+let total = 0;
+const counts = { processed: 0, kept: 0, excluded: 0, attempts: 0 };
+
+function log(text, cls = "") {
+  const line = document.createElement("span");
+  if (cls) line.className = cls;
+  line.textContent = text + "\n";
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function setStatus(text, cls = "") {
+  statusEl.textContent = text;
+  statusEl.className = "demo-status" + (cls ? " " + cls : "");
+}
+
+function paintCounts() {
+  el("cProcessed").textContent = counts.processed;
+  el("cKept").textContent = counts.kept;
+  el("cExcl").textContent = counts.excluded;
+  el("cAttempts").textContent = counts.attempts;
+  barEl.style.width = total ? (counts.processed / total) * 100 + "%" : "0%";
+}
+
+function resetRun(newTotal) {
+  total = newTotal;
+  counts.processed = counts.kept = counts.excluded = counts.attempts = 0;
+  logEl.textContent = "";
+  tbody.innerHTML = "";
+  paintCounts();
+}
+
+function verdictPill(verdict, dupOf) {
+  if (verdict === "kept") return '<span class="pill kept">● kept</span>';
+  const label = verdict.replace("excluded_", "").replace(/_/g, " ");
+  const suffix = dupOf ? ` of ${esc(dupOf)}` : "";
+  return `<span class="pill excl">${esc(label)}${suffix}</span>`;
+}
+
+function addRow(r) {
+  const tr = document.createElement("tr");
+  const rate = r.pass_rate === null || r.pass_rate === undefined || r.verdict === "excluded_golden_failed"
+    ? "—"
+    : Math.round(r.pass_rate * 100) + "%";
+  tr.innerHTML = `<td><code class="mono">${esc(r.task_id)}</code></td>
+    <td><span class="pill ${esc(r.difficulty)}">${esc(r.difficulty)}</span></td>
+    <td>${rate}</td>
+    <td>${verdictPill(r.verdict, r.duplicate_of)}</td>`;
+  tbody.appendChild(tr);
+}
+
+// One handler for both modes.
+function handleEvent(ev) {
+  switch (ev.type) {
+    case "start":
+      log(`→ loaded ${ev.total} seed tasks`, "info");
+      break;
+    case "task_start":
+      log(`\n[${ev.task_id}]`, "dim");
+      break;
+    case "golden":
+      if (ev.passed) {
+        log(`  golden solution verified (${ev.status})`, "ok");
+      } else {
+        log(`  golden solution FAILED (${ev.status}) — task bank entry is broken`, "bad");
+      }
+      break;
+    case "attempt": {
+      counts.attempts++;
+      const mark = ev.passed ? "passed" : `failed · ${ev.status}`;
+      const detail = ev.detail ? ` — ${ev.detail}` : "";
+      log(`  attempt ${ev.index + 1}/${ev.k}: ${mark}${detail}`, ev.passed ? "warn" : "dim");
+      paintCounts();
+      break;
+    }
+    case "verdict":
+      counts.processed++;
+      if (ev.verdict === "kept") counts.kept++;
+      else counts.excluded++;
+      log(`  → ${ev.verdict}  (target pass rate ${Math.round((ev.pass_rate || 0) * 100)}%)`,
+          ev.verdict === "kept" ? "ok" : "warn");
+      addRow(ev);
+      paintCounts();
+      break;
+    case "dedupe":
+      log(`\n[${ev.task_id}] near-duplicate of ${ev.duplicate_of} (score ${ev.score}) → dropped`, "warn");
+      break;
+    case "done":
+      log(`\n✓ done — kept ${ev.kept}/${ev.total}`, "ok");
+      Object.entries(ev.by_verdict).forEach(([k, v]) => log(`    ${k}: ${v}`, "dim"));
+      break;
+  }
+}
+
+function lockButtons(lock) {
+  running = lock;
+  btnReplay.disabled = lock;
+  btnLive.disabled = lock;
+  btnReplay.style.opacity = lock ? ".5" : "1";
+  btnLive.style.opacity = lock ? ".5" : "1";
+}
+
+// ── Mode B: replay a recorded production run ─────────────────────────
+async function runReplay() {
+  if (running || !recorded) return;
+  lockButtons(true);
+  setStatus("replaying…", "busy");
+  resetRun(recorded.tasks.length);
+  log(`→ replaying run recorded ${recorded.generated_at} at commit ${recorded.commit}`, "info");
+  log("→ production sandbox: subprocess + RLIMIT_CPU/AS/NPROC", "info");
+  handleEvent({ type: "start", total: recorded.tasks.length });
+  await sleep(220);
+
+  for (const t of recorded.tasks) {
+    handleEvent({ type: "task_start", task_id: t.task_id, difficulty: t.difficulty });
+    await sleep(90);
+    handleEvent({ type: "golden", task_id: t.task_id, passed: t.golden_passed, status: t.golden_status });
+    await sleep(90);
+    for (let i = 0; i < t.attempts.length; i++) {
+      const a = t.attempts[i];
+      handleEvent({ type: "attempt", task_id: t.task_id, index: i, k: t.attempts.length,
+                    passed: a.passed, status: a.status, detail: a.detail });
+      await sleep(70);
+    }
+    if (t.verdict === "excluded_duplicate" && t.duplicate_of) {
+      handleEvent({ type: "dedupe", task_id: t.task_id, duplicate_of: t.duplicate_of,
+                    score: t.near_duplicate_score });
+    }
+    handleEvent({ type: "verdict", ...t });
+    await sleep(120);
+  }
+  handleEvent({ type: "done", total: recorded.summary.total, kept: recorded.summary.kept,
+                by_verdict: recorded.summary.by_verdict });
+  setStatus("replay complete", "ok");
+  lockButtons(false);
+}
+
+// ── Mode A: execute for real, in this browser tab ────────────────────
+function loadScriptOnce(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("failed to load " + src));
+    document.head.appendChild(s);
+  });
+}
+
+async function ensurePyodide() {
+  if (pyodide) return pyodide;
+  setStatus("downloading python runtime…", "busy");
+  log("→ fetching CPython compiled to WebAssembly (first run only)", "info");
+  await loadScriptOnce(PYODIDE_BASE + "pyodide.js");
+  pyodide = await loadPyodide({ indexURL: PYODIDE_BASE });
+  log(`→ python ${pyodide.version} booted in this tab`, "ok");
+  const src = await (await fetch("pyodide_runner.py")).text();
+  pyodide.runPython(src);
+  log("→ loaded pyodide_runner.py (same mutation + dedupe logic as the CLI)", "info");
+  return pyodide;
+}
+
+async function runLive() {
+  if (running) return;
+  lockButtons(true);
+  logEl.textContent = "";
+  try {
+    await ensurePyodide();
+
+    setStatus("running…", "busy");
+    const raw = await (await fetch("tasks.jsonl")).text();
+    const tasks = raw.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map(JSON.parse);
+    resetRun(tasks.length);
+    log("→ executing candidates in this tab's WebAssembly sandbox", "info");
+    log("→ interpreter step budget stands in for RLIMIT_CPU", "info");
+
+    pyodide.globals.get("start_run")(JSON.stringify(tasks));
+    const nextEvent = pyodide.globals.get("next_event");
+
+    // Yield to the browser between events so the page paints each step
+    // instead of freezing and then dumping the whole run at once.
+    for (;;) {
+      const payload = nextEvent();
+      if (payload === "null") break;
+      handleEvent(JSON.parse(payload));
+      await sleep(0);
+    }
+    setStatus("run complete", "ok");
+  } catch (err) {
+    log("\n✗ " + err.message, "bad");
+    setStatus("failed", "");
+  }
+  lockButtons(false);
+}
+
+// ── Boot: show the recorded run so the table is never empty ──────────
+(async () => {
+  try {
+    recorded = await (await fetch("recorded_run.json")).json();
+    const c = recorded.config;
+    el("cfgChips").innerHTML = [
+      `k=${c.attempts_per_task}`,
+      `pass_rate≤${c.pass_rate_threshold}`,
+      `dedupe≥${c.dedupe_threshold}`,
+      `timeout=${c.timeout_s}s`,
+      `mem=${c.memory_limit_mb}MB`,
+      `provider=${c.target_provider}`,
+      `seed=${c.seed}`,
+    ].map((t) => `<span class="chip">${esc(t)}</span>`).join("");
+
+    total = recorded.tasks.length;
+    recorded.tasks.forEach(addRow);
+    counts.processed = recorded.summary.total;
+    counts.kept = recorded.summary.kept;
+    counts.excluded = recorded.summary.total - recorded.summary.kept;
+    counts.attempts = recorded.tasks.reduce((n, t) => n + t.attempts.length, 0);
+    paintCounts();
+    setStatus(`recorded ${recorded.generated_at}`, "");
+  } catch (err) {
+    setStatus("could not load recorded run", "");
+  }
+})();
+
+btnReplay.addEventListener("click", runReplay);
+btnLive.addEventListener("click", runLive);
 
 // Spatial liquid glass: cursor-reactive refraction + tilt, driven by pointer
 // events and committed once per animation frame — never a continuous loop,
