@@ -30,35 +30,34 @@
   }
   code, .mono{font-family:'JetBrains Mono', ui-monospace, monospace;}
 
-  /* ───────── caustic / liquid-glass light field ───────── */
-  .caustic-field{position:fixed; inset:-10%; z-index:0; pointer-events:none; opacity:.5; mix-blend-mode:screen;}
-  .caustic-field svg{width:100%; height:100%;}
-
-  .mesh{position:fixed; inset:0; z-index:0; pointer-events:none;}
+  /* ───────── spatial backdrop (static — no per-frame filter recompute) ───────── */
+  .mesh{position:fixed; inset:0; z-index:0; pointer-events:none; contain:strict;}
   .mesh::before, .mesh::after{
     content:""; position:absolute; border-radius:50%;
-    filter:blur(100px); opacity:.5; will-change:transform;
+    filter:blur(100px); opacity:.5; will-change:transform; transform:translateZ(0);
   }
   .mesh::before{
     width:680px; height:680px; top:-240px; left:-180px;
     background:radial-gradient(circle at 30% 30%, rgba(160,124,255,.55), transparent 70%);
-    animation: drift1 26s ease-in-out infinite;
+    animation: drift1 42s ease-in-out infinite;
   }
   .mesh::after{
     width:760px; height:760px; bottom:-300px; right:-240px;
     background:radial-gradient(circle at 60% 60%, rgba(79,233,255,.4), transparent 70%);
-    animation: drift2 32s ease-in-out infinite;
+    animation: drift2 48s ease-in-out infinite;
   }
-  .mesh-mid{position:fixed; inset:0; z-index:0; pointer-events:none;}
+  .mesh-mid{position:fixed; inset:0; z-index:0; pointer-events:none; contain:strict;}
   .mesh-mid::before{
     content:""; position:absolute; width:540px; height:540px; top:28%; left:55%;
-    background:radial-gradient(circle, rgba(61,255,184,.2), transparent 70%);
-    border-radius:50%; filter:blur(110px); animation: drift3 38s ease-in-out infinite;
+    background:radial-gradient(circle, rgba(61,255,184,.18), transparent 70%);
+    border-radius:50%; filter:blur(110px); will-change:transform; transform:translateZ(0);
+    animation: drift3 54s ease-in-out infinite;
   }
-  @keyframes drift1{0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(60px,80px) scale(1.12);}}
-  @keyframes drift2{0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(-70px,-50px) scale(1.08);}}
-  @keyframes drift3{0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(-90px,40px) scale(1.15);}}
-  .noise{position:fixed; inset:0; z-index:1; pointer-events:none; opacity:.03; mix-blend-mode:overlay;
+  @keyframes drift1{0%,100%{transform:translate3d(0,0,0) scale(1);} 50%{transform:translate3d(50px,70px,0) scale(1.08);}}
+  @keyframes drift2{0%,100%{transform:translate3d(0,0,0) scale(1);} 50%{transform:translate3d(-60px,-45px,0) scale(1.05);}}
+  @keyframes drift3{0%,100%{transform:translate3d(0,0,0) scale(1);} 50%{transform:translate3d(-70px,35px,0) scale(1.1);}}
+  /* single static grain layer — a plain low-res bitmap, painted once, never recomputed */
+  .noise{position:fixed; inset:0; z-index:1; pointer-events:none; opacity:.025; mix-blend-mode:overlay;
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
   .grid-overlay{position:fixed; inset:0; z-index:1; pointer-events:none; opacity:.3;
     background-image:
@@ -84,20 +83,24 @@
   .navlinks a:hover{color:var(--ink);}
   .nav-cta{display:flex; gap:10px;}
 
-  /* ───────── liquid glass primitives ───────── */
+  /* ───────── spatial liquid glass (refractive glassmorphism) ───────── */
+  /* A real glass pane has a fixed shape — refraction and depth come from static
+     gradients built once and a cursor-reactive highlight, never from a per-frame
+     filter recompute. That's what makes this version render smooth instead of lagging. */
   .glass{
     position:relative; background:var(--glass-bg); border:1px solid var(--glass-border);
-    border-radius:var(--radius); backdrop-filter:blur(26px) saturate(170%); -webkit-backdrop-filter:blur(26px) saturate(170%);
+    border-radius:var(--radius); backdrop-filter:blur(18px) saturate(140%); -webkit-backdrop-filter:blur(18px) saturate(140%);
     box-shadow:
       var(--shadow-lg),
       inset 0 1px 0 0 rgba(255,255,255,0.08),
       inset 0 0 40px -28px rgba(79,233,255,.5),
       0 0 0 1px rgba(255,255,255,0.02);
     transition: border-color .3s ease, background .3s ease, transform .3s ease, box-shadow .3s ease;
-    isolation:isolate;
-    overflow:hidden;
+    transform-style:preserve-3d; perspective:800px;
+    isolation:isolate; contain:layout paint style; overflow:hidden;
+    --mx:50%; --my:20%;
   }
-  /* refractive edge: a thin conic sweep standing in for light splitting at the glass boundary */
+  /* refractive edge: a static conic sweep standing in for light splitting at the glass boundary */
   .glass::before{
     content:""; position:absolute; inset:0; border-radius:inherit; padding:1px; z-index:1;
     background:conic-gradient(from 220deg at 30% 20%,
@@ -105,25 +108,30 @@
       transparent 55%, transparent 80%, rgba(79,233,255,.4) 100%);
     -webkit-mask:linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     -webkit-mask-composite:xor; mask-composite:exclude; pointer-events:none;
-    opacity:.8;
+    opacity:.75;
   }
-  /* specular sweep: a soft highlight that drifts across the panel */
+  /* spatial highlight: a radial sheen pinned to the cursor position via a custom property —
+     updated on pointer move (cheap, event-driven) instead of looping every frame */
   .glass::after{
-    content:""; position:absolute; inset:-40% -10%; z-index:0; pointer-events:none;
-    background:linear-gradient(115deg, transparent 30%, rgba(255,255,255,.08) 45%, rgba(255,255,255,.14) 50%, rgba(255,255,255,.08) 55%, transparent 70%);
-    transform:translateX(-30%);
-    animation: sheen 9s ease-in-out infinite;
+    content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
+    background:radial-gradient(520px circle at var(--mx) var(--my), rgba(255,255,255,.16), transparent 58%);
+    opacity:0; transition:opacity .35s ease;
     mix-blend-mode:screen;
   }
-  @keyframes sheen{0%{transform:translateX(-35%) translateY(-6%);} 50%{transform:translateX(10%) translateY(4%);} 100%{transform:translateX(-35%) translateY(-6%);}}
+  .glass:hover::after{opacity:1;}
   .glass > *{position:relative; z-index:2;}
   .glass:hover{
-    border-color:var(--glass-border-hi); background:var(--glass-bg-hover); transform:translateY(-4px);
+    border-color:var(--glass-border-hi); background:var(--glass-bg-hover);
+    transform:translateY(-4px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
     box-shadow:
       var(--shadow-lg),
       inset 0 1px 0 0 rgba(255,255,255,0.1),
       0 0 32px -6px rgba(160,124,255,.35),
       0 0 0 1px rgba(79,233,255,.18);
+  }
+  @media (prefers-reduced-motion: reduce){
+    .mesh::before, .mesh::after, .mesh-mid::before{animation:none;}
+    .glass:hover{transform:translateY(-4px);}
   }
 
   .btn{
@@ -242,25 +250,6 @@
 </style>
 </head>
 <body>
-
-<div class="caustic-field">
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice">
-    <defs>
-      <filter id="caustics" x="-20%" y="-20%" width="140%" height="140%">
-        <feTurbulence type="fractalNoise" numOctaves="2" seed="7" stitchTiles="stitch" result="noise">
-          <animate attributeName="baseFrequency" dur="22s" values="0.010 0.018;0.016 0.009;0.010 0.018" repeatCount="indefinite" />
-        </feTurbulence>
-        <feColorMatrix in="noise" type="matrix"
-          values="0 0 0 0 0.30  0 0 0 0 0.75  0 0 0 0 1  0 0 0 0.9 0" result="tinted"/>
-        <feComponentTransfer in="tinted" result="contrast">
-          <feFuncA type="gamma" amplitude="1" exponent="4" offset="0"/>
-        </feComponentTransfer>
-        <feGaussianBlur in="contrast" stdDeviation="1.2"/>
-      </filter>
-    </defs>
-    <rect width="800" height="800" filter="url(#caustics)"/>
-  </svg>
-</div>
 
 <div class="mesh"></div>
 <div class="mesh-mid"></div>
@@ -474,6 +463,37 @@ tbody.innerHTML = RUN.map(([id, diff, rate, verdict]) => {
     <td>${verdictHtml}</td>
   </tr>`;
 }).join("");
+
+// Spatial liquid glass: cursor-reactive refraction + tilt, driven by pointer
+// events and committed once per animation frame — never a continuous loop,
+// so idle panels cost nothing and there's no per-frame filter recompute.
+(() => {
+  const cards = document.querySelectorAll(".glass");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduceMotion) return;
+  let pending = null;
+  cards.forEach(card => {
+    card.addEventListener("pointermove", (e) => {
+      if (pending) return;
+      pending = requestAnimationFrame(() => {
+        const r = card.getBoundingClientRect();
+        const x = e.clientX - r.left, y = e.clientY - r.top;
+        const px = (x / r.width) * 100, py = (y / r.height) * 100;
+        card.style.setProperty("--mx", px + "%");
+        card.style.setProperty("--my", py + "%");
+        const ry = ((x / r.width) - 0.5) * 6;   // max ~3deg either way
+        const rx = ((y / r.height) - 0.5) * -6;
+        card.style.setProperty("--ry", ry.toFixed(2) + "deg");
+        card.style.setProperty("--rx", rx.toFixed(2) + "deg");
+        pending = null;
+      });
+    }, { passive: true });
+    card.addEventListener("pointerleave", () => {
+      card.style.setProperty("--rx", "0deg");
+      card.style.setProperty("--ry", "0deg");
+    });
+  });
+})();
 </script>
 </body>
 </html>
