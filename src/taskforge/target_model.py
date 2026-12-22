@@ -1,11 +1,14 @@
 """Generates the target model's attempt(s) at a task.
 
-Two modes:
-  - Groq mode: a real LLM call (needs GROQ_API_KEY). Non-deterministic,
-    retried with backoff, rate-limit aware.
-  - Offline mode (default, no key needed): a generic AST-level mutator.
-    It is deliberately NOT pattern-matched to specific problems — it
-    walks the golden solution's AST and applies one of a fixed set of
+Two families of mode:
+  - Online: a real LLM call, routed through ``providers.call_target_model``
+    to one of three providers (Groq, Gemini, or any OpenAI-compatible
+    endpoint) — non-deterministic, retried with backoff, rate-limit aware.
+    Any failure (missing key, network error, exhausted retries) falls back
+    to the offline mutator rather than crashing the run.
+  - Offline (default, no key needed): a generic AST-level mutator. It is
+    deliberately NOT pattern-matched to specific problems — it walks the
+    golden solution's AST and applies one of a fixed set of
     semantic-preserving-looking-but-wrong mutations that apply to *any*
     Python function: comparator flips, off-by-one shifts, boolean-op
     swaps, operand swaps, and return-value corruption. Picking the
@@ -17,11 +20,9 @@ from __future__ import annotations
 
 import ast
 import copy
-import os
 import random
-import time
-from dataclasses import dataclass
 
+from .providers import ProviderError, call_target_model
 from .schema import Attempt, ExecutionOutcome
 from .sandbox import run_candidate
 
@@ -111,58 +112,6 @@ def mutate_offline(golden_solution: str, rng: random.Random) -> str:
         return golden_solution
 
 
-@dataclass
-class GroqUnavailable(Exception):
-    reason: str
-
-
-def _call_groq(prompt: str, model: str, retries: int = 3) -> str:
-    try:
-        from groq import Groq  # type: ignore
-    except ImportError as e:
-        raise GroqUnavailable("groq package not installed") from e
-
-    api_key = os.environ.get("GROQ_API_KEY")
-    if not api_key:
-        raise GroqUnavailable("GROQ_API_KEY not set")
-
-    client = Groq(api_key=api_key)
-    delay = 1.0
-    last_err: Exception | None = None
-    for attempt in range(retries):
-        try:
-            resp = client.chat.completions.create(
-                model=model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": "Reply with ONLY a Python function implementation, no prose, no markdown fences.",
-                    },
-                    {"role": "user", "content": prompt},
-                ],
-                temperature=0.7,
-                max_tokens=512,
-            )
-            text = resp.choices[0].message.content or ""
-            return _strip_markdown_fence(text)
-        except Exception as e:  # noqa: BLE001 - genuinely want to retry broadly here
-            last_err = e
-            time.sleep(delay)
-            delay *= 2
-    raise GroqUnavailable(f"exhausted retries: {last_err}")
-
-
-def _strip_markdown_fence(text: str) -> str:
-    text = text.strip()
-    if text.startswith("```"):
-        lines = text.splitlines()
-        lines = lines[1:]
-        if lines and lines[-1].strip().startswith("```"):
-            lines = lines[:-1]
-        text = "\n".join(lines)
-    return text
-
-
 def generate_attempts(
     *,
     task_id: str,
@@ -170,27 +119,37 @@ def generate_attempts(
     golden_solution: str,
     test_code: str,
     k: int,
-    use_groq: bool,
-    groq_model: str,
+    target_provider: str,
+    target_model: str,
+    target_base_url: str | None,
     timeout_s: float,
     memory_limit_mb: int,
     seed: int,
 ) -> list[Attempt]:
-    """Produce k attempts and immediately score each in the sandbox."""
+    """Produce k attempts and immediately score each in the sandbox.
+
+    ``target_provider`` of "offline" always uses the AST mutator. Any other
+    value is routed to ``providers.call_target_model`` for a real model
+    call; a ``ProviderError`` of any kind (missing key, network failure,
+    exhausted retries) falls back to the offline mutator for that attempt
+    rather than aborting the run — a flaky target model degrades curation
+    quality for that attempt, it does not crash the pipeline.
+    """
     attempts: list[Attempt] = []
     for i in range(k):
         rng = random.Random(f"{seed}:{task_id}:{i}")
-        source = "offline_mutator"
-        code = golden_solution
-        if use_groq:
+        if target_provider == "offline":
+            code = mutate_offline(golden_solution, rng)
+            source = "offline_mutator"
+        else:
             try:
-                code = _call_groq(prompt, groq_model)
-                source = f"groq:{groq_model}"
-            except GroqUnavailable:
+                code = call_target_model(
+                    target_provider, prompt, target_model, base_url=target_base_url
+                )
+                source = f"{target_provider}:{target_model}"
+            except ProviderError:
                 code = mutate_offline(golden_solution, rng)
                 source = "offline_mutator_fallback"
-        else:
-            code = mutate_offline(golden_solution, rng)
 
         outcome = run_candidate(
             code, test_code, timeout_s=timeout_s, memory_limit_mb=memory_limit_mb

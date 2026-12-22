@@ -9,8 +9,9 @@ timeout_s: 5.0
 memory_limit_mb: 256
 dedupe_threshold: 0.85
 
-use_groq: false              # set true (and export GROQ_API_KEY) for a real target model
-groq_model: llama-3.1-8b-instant
+target_provider: offline      # offline (default) | groq | gemini | openai_compatible
+target_model: llama-3.1-8b-instant
+# target_base_url: http://localhost:11434/v1   # only used when target_provider: openai_compatible
 
 seed: 1337
 max_workers: 2                # match the host's CPU count

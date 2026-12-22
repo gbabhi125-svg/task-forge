@@ -1,4 +1,4 @@
 pydantic>=2.0
 PyYAML>=6.0
-groq>=0.11.0  # optional: only needed if --use-groq is set
+groq>=0.11.0  # optional: only needed for --target-provider groq (Gemini/OpenAI-compatible need no extra package)
 pytest>=7.0

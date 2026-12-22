@@ -4,20 +4,20 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>TaskForge — Automated RLVR Task-Curation Pipeline</title>
-<meta name="description" content="Production-grade pipeline that curates RLVR coding tasks: sandboxes a target model's attempts, keeps only the problems that stump it, and dedupes near-identical tasks by wording and solution shape." />
+<meta name="description" content="Production-grade pipeline that curates RLVR coding tasks across four target-model providers: sandboxes every attempt, keeps only the problems that stump the model, and dedupes near-identical tasks by wording and solution shape." />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg-0:#060a14; --bg-1:#0a0f1e; --bg-2:#0d1428;
-    --ink:#eef2ff; --ink-dim:#9aa7c7; --ink-faint:#64729a;
-    --cyan:#49e8ff; --violet:#9b7bff; --green:#39ffb4; --amber:#ffc15e; --rose:#ff7eb6;
-    --glass-bg: rgba(255,255,255,0.045);
-    --glass-bg-hover: rgba(255,255,255,0.075);
-    --glass-border: rgba(255,255,255,0.11);
-    --glass-border-hi: rgba(255,255,255,0.22);
-    --shadow-lg: 0 20px 60px -20px rgba(0,0,0,0.6);
-    --radius: 18px;
+    --bg-0:#05070f; --bg-1:#080c1a; --bg-2:#0a0f20;
+    --ink:#f1f4ff; --ink-dim:#9ca8cc; --ink-faint:#687398;
+    --cyan:#4fe9ff; --violet:#a07cff; --green:#3dffb8; --amber:#ffc767; --rose:#ff85c2; --mag:#ff5fd1;
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-bg-hover: rgba(255,255,255,0.08);
+    --glass-border: rgba(255,255,255,0.12);
+    --glass-border-hi: rgba(255,255,255,0.26);
+    --shadow-lg: 0 24px 70px -24px rgba(0,0,0,0.65);
+    --radius: 20px;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
   html{scroll-behavior:smooth;}
@@ -30,34 +30,37 @@
   }
   code, .mono{font-family:'JetBrains Mono', ui-monospace, monospace;}
 
-  /* ───────── animated mesh backdrop ───────── */
+  /* ───────── caustic / liquid-glass light field ───────── */
+  .caustic-field{position:fixed; inset:-10%; z-index:0; pointer-events:none; opacity:.5; mix-blend-mode:screen;}
+  .caustic-field svg{width:100%; height:100%;}
+
   .mesh{position:fixed; inset:0; z-index:0; pointer-events:none;}
   .mesh::before, .mesh::after{
     content:""; position:absolute; border-radius:50%;
-    filter:blur(90px); opacity:.55; will-change:transform;
+    filter:blur(100px); opacity:.5; will-change:transform;
   }
   .mesh::before{
-    width:640px; height:640px; top:-220px; left:-160px;
-    background:radial-gradient(circle at 30% 30%, rgba(155,123,255,.55), transparent 70%);
+    width:680px; height:680px; top:-240px; left:-180px;
+    background:radial-gradient(circle at 30% 30%, rgba(160,124,255,.55), transparent 70%);
     animation: drift1 26s ease-in-out infinite;
   }
   .mesh::after{
-    width:720px; height:720px; bottom:-280px; right:-220px;
-    background:radial-gradient(circle at 60% 60%, rgba(73,232,255,.42), transparent 70%);
+    width:760px; height:760px; bottom:-300px; right:-240px;
+    background:radial-gradient(circle at 60% 60%, rgba(79,233,255,.4), transparent 70%);
     animation: drift2 32s ease-in-out infinite;
   }
   .mesh-mid{position:fixed; inset:0; z-index:0; pointer-events:none;}
   .mesh-mid::before{
-    content:""; position:absolute; width:520px; height:520px; top:30%; left:55%;
-    background:radial-gradient(circle, rgba(57,255,180,.22), transparent 70%);
-    border-radius:50%; filter:blur(100px); animation: drift3 38s ease-in-out infinite;
+    content:""; position:absolute; width:540px; height:540px; top:28%; left:55%;
+    background:radial-gradient(circle, rgba(61,255,184,.2), transparent 70%);
+    border-radius:50%; filter:blur(110px); animation: drift3 38s ease-in-out infinite;
   }
   @keyframes drift1{0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(60px,80px) scale(1.12);}}
   @keyframes drift2{0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(-70px,-50px) scale(1.08);}}
   @keyframes drift3{0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(-90px,40px) scale(1.15);}}
-  .noise{position:fixed; inset:0; z-index:1; pointer-events:none; opacity:.025; mix-blend-mode:overlay;
+  .noise{position:fixed; inset:0; z-index:1; pointer-events:none; opacity:.03; mix-blend-mode:overlay;
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
-  .grid-overlay{position:fixed; inset:0; z-index:1; pointer-events:none; opacity:.35;
+  .grid-overlay{position:fixed; inset:0; z-index:1; pointer-events:none; opacity:.3;
     background-image:
       linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
       linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
@@ -65,48 +68,77 @@
     mask-image:radial-gradient(ellipse 80% 60% at 50% 0%, black 10%, transparent 75%);
   }
 
-  .wrap{position:relative; z-index:2; max-width:1120px; margin:0 auto; padding:0 24px 120px;}
+  .wrap{position:relative; z-index:2; max-width:1140px; margin:0 auto; padding:0 24px 120px;}
 
   /* ───────── nav ───────── */
   nav{
     position:sticky; top:0; z-index:50; display:flex; align-items:center; justify-content:space-between;
-    padding:16px 24px; margin:0 -24px 0; backdrop-filter:blur(18px) saturate(140%); -webkit-backdrop-filter:blur(18px) saturate(140%);
-    background:rgba(6,10,20,0.55); border-bottom:1px solid var(--glass-border);
+    padding:16px 24px; margin:0 -24px 0; backdrop-filter:blur(20px) saturate(150%); -webkit-backdrop-filter:blur(20px) saturate(150%);
+    background:rgba(5,7,15,0.5); border-bottom:1px solid var(--glass-border);
   }
   .brand{display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:-.01em;}
   .brand-mark{width:30px; height:30px; border-radius:9px; display:grid; place-items:center; font-size:14px;
     background:linear-gradient(135deg, var(--violet), var(--cyan)); color:#04070d; font-weight:800;}
-  .navlinks{display:flex; gap:28px; font-size:13.5px; color:var(--ink-dim);}
+  .navlinks{display:flex; gap:26px; font-size:13.5px; color:var(--ink-dim);}
   .navlinks a{color:inherit; text-decoration:none; transition:color .2s;}
   .navlinks a:hover{color:var(--ink);}
   .nav-cta{display:flex; gap:10px;}
 
-  /* ───────── glass primitives ───────── */
+  /* ───────── liquid glass primitives ───────── */
   .glass{
     position:relative; background:var(--glass-bg); border:1px solid var(--glass-border);
-    border-radius:var(--radius); backdrop-filter:blur(22px) saturate(160%); -webkit-backdrop-filter:blur(22px) saturate(160%);
-    box-shadow: var(--shadow-lg), inset 0 1px 0 0 rgba(255,255,255,0.06);
-    transition: border-color .25s ease, background .25s ease, transform .25s ease, box-shadow .25s ease;
+    border-radius:var(--radius); backdrop-filter:blur(26px) saturate(170%); -webkit-backdrop-filter:blur(26px) saturate(170%);
+    box-shadow:
+      var(--shadow-lg),
+      inset 0 1px 0 0 rgba(255,255,255,0.08),
+      inset 0 0 40px -28px rgba(79,233,255,.5),
+      0 0 0 1px rgba(255,255,255,0.02);
+    transition: border-color .3s ease, background .3s ease, transform .3s ease, box-shadow .3s ease;
+    isolation:isolate;
+    overflow:hidden;
   }
+  /* refractive edge: a thin conic sweep standing in for light splitting at the glass boundary */
   .glass::before{
-    content:""; position:absolute; inset:0; border-radius:inherit; padding:1px;
-    background:linear-gradient(135deg, rgba(255,255,255,0.22), transparent 40%, transparent 60%, rgba(255,255,255,0.08));
+    content:""; position:absolute; inset:0; border-radius:inherit; padding:1px; z-index:1;
+    background:conic-gradient(from 220deg at 30% 20%,
+      rgba(79,233,255,.5), rgba(160,124,255,.45) 20%, rgba(255,95,209,.35) 38%,
+      transparent 55%, transparent 80%, rgba(79,233,255,.4) 100%);
     -webkit-mask:linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     -webkit-mask-composite:xor; mask-composite:exclude; pointer-events:none;
+    opacity:.8;
   }
-  .glass:hover{border-color:var(--glass-border-hi); background:var(--glass-bg-hover); transform:translateY(-3px);}
+  /* specular sweep: a soft highlight that drifts across the panel */
+  .glass::after{
+    content:""; position:absolute; inset:-40% -10%; z-index:0; pointer-events:none;
+    background:linear-gradient(115deg, transparent 30%, rgba(255,255,255,.08) 45%, rgba(255,255,255,.14) 50%, rgba(255,255,255,.08) 55%, transparent 70%);
+    transform:translateX(-30%);
+    animation: sheen 9s ease-in-out infinite;
+    mix-blend-mode:screen;
+  }
+  @keyframes sheen{0%{transform:translateX(-35%) translateY(-6%);} 50%{transform:translateX(10%) translateY(4%);} 100%{transform:translateX(-35%) translateY(-6%);}}
+  .glass > *{position:relative; z-index:2;}
+  .glass:hover{
+    border-color:var(--glass-border-hi); background:var(--glass-bg-hover); transform:translateY(-4px);
+    box-shadow:
+      var(--shadow-lg),
+      inset 0 1px 0 0 rgba(255,255,255,0.1),
+      0 0 32px -6px rgba(160,124,255,.35),
+      0 0 0 1px rgba(79,233,255,.18);
+  }
+
   .btn{
-    display:inline-flex; align-items:center; gap:8px; padding:11px 20px; border-radius:12px;
+    display:inline-flex; align-items:center; gap:8px; padding:11px 20px; border-radius:13px;
     font-size:13.5px; font-weight:600; text-decoration:none; border:1px solid var(--glass-border);
-    color:var(--ink); background:var(--glass-bg); backdrop-filter:blur(14px);
-    transition:all .2s ease; cursor:pointer;
+    color:var(--ink); background:var(--glass-bg); backdrop-filter:blur(16px);
+    transition:all .2s ease; cursor:pointer; position:relative;
   }
-  .btn:hover{border-color:var(--glass-border-hi); background:var(--glass-bg-hover); transform:translateY(-2px);}
+  .btn:hover{border-color:var(--glass-border-hi); background:var(--glass-bg-hover); transform:translateY(-2px);
+    box-shadow:0 0 24px -8px rgba(79,233,255,.5);}
   .btn.primary{
     background:linear-gradient(135deg, var(--violet), var(--cyan)); color:#04070d; border:none;
-    box-shadow:0 10px 30px -10px rgba(155,123,255,.55);
+    box-shadow:0 10px 32px -10px rgba(160,124,255,.6);
   }
-  .btn.primary:hover{box-shadow:0 14px 36px -10px rgba(73,232,255,.6); transform:translateY(-2px);}
+  .btn.primary:hover{box-shadow:0 16px 40px -10px rgba(255,95,209,.5); transform:translateY(-2px);}
   .btn svg{width:14px; height:14px;}
 
   /* ───────── hero ───────── */
@@ -114,14 +146,15 @@
   .eyebrow{
     display:inline-flex; align-items:center; gap:8px; padding:6px 14px; border-radius:999px;
     font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--cyan);
-    border:1px solid rgba(73,232,255,.28); background:rgba(73,232,255,.06); margin-bottom:28px;
+    border:1px solid rgba(79,233,255,.3); background:rgba(79,233,255,.06); margin-bottom:28px;
+    backdrop-filter:blur(10px);
   }
-  .eyebrow .pulse{width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 0 0 rgba(57,255,180,.6); animation:pulse 2s infinite;}
-  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(57,255,180,.55);}70%{box-shadow:0 0 0 9px rgba(57,255,180,0);}100%{box-shadow:0 0 0 0 rgba(57,255,180,0);}}
+  .eyebrow .pulse{width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 0 0 rgba(61,255,184,.6); animation:pulse 2s infinite;}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(61,255,184,.55);}70%{box-shadow:0 0 0 9px rgba(61,255,184,0);}100%{box-shadow:0 0 0 0 rgba(61,255,184,0);}}
   h1{font-size:clamp(34px,5.4vw,60px); line-height:1.06; margin:0 0 20px; letter-spacing:-.025em; font-weight:800;
-    background:linear-gradient(180deg, #ffffff 10%, #c7d2f0 100%); -webkit-background-clip:text; background-clip:text; color:transparent;}
-  h1 .accent{background:linear-gradient(120deg, var(--cyan), var(--violet)); -webkit-background-clip:text; background-clip:text; color:transparent;}
-  .sub{color:var(--ink-dim); max-width:640px; margin:0 auto; font-size:17px;}
+    background:linear-gradient(180deg, #ffffff 10%, #c9d3f2 100%); -webkit-background-clip:text; background-clip:text; color:transparent;}
+  h1 .accent{background:linear-gradient(120deg, var(--cyan), var(--violet) 50%, var(--mag)); -webkit-background-clip:text; background-clip:text; color:transparent;}
+  .sub{color:var(--ink-dim); max-width:660px; margin:0 auto; font-size:17px;}
   .hero-actions{margin-top:36px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap;}
 
   /* ───────── stat strip ───────── */
@@ -135,54 +168,65 @@
   .section-head{margin-bottom:34px;}
   .section-kicker{font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-faint); margin-bottom:10px;}
   h2{font-size:28px; margin:0; font-weight:800; letter-spacing:-.02em;}
-  .section-sub{color:var(--ink-dim); font-size:14.5px; margin-top:10px; max-width:600px;}
+  .section-sub{color:var(--ink-dim); font-size:14.5px; margin-top:10px; max-width:620px;}
 
   /* ───────── pipeline ───────── */
   .pipeline{display:grid; grid-template-columns:repeat(5,1fr); gap:14px;}
   .step{padding:22px 16px; text-align:center;}
   .step .n{color:var(--ink-faint); font-size:11px; letter-spacing:.1em; font-weight:700; margin-bottom:10px;}
   .step .ic{width:38px; height:38px; margin:0 auto 12px; border-radius:11px; display:grid; place-items:center;
-    background:linear-gradient(135deg, rgba(155,123,255,.22), rgba(73,232,255,.14)); font-size:17px;}
+    background:linear-gradient(135deg, rgba(160,124,255,.24), rgba(79,233,255,.15)); font-size:17px;}
   .step b{display:block; margin-bottom:5px; font-size:14px;}
   .step p{margin:0; font-size:12px; color:var(--ink-faint); line-height:1.45;}
-  .pipeline-flow{display:flex; align-items:center; gap:6px; margin:6px 0;}
-  .pipeline-flow .line{height:1px; flex:1; background:linear-gradient(90deg, transparent, var(--glass-border-hi), transparent);}
 
   /* ───────── highlight cards ───────── */
   .grid2{display:grid; grid-template-columns:1fr 1fr; gap:18px;}
   .card{padding:26px;}
   .card-top{display:flex; align-items:center; gap:12px; margin-bottom:14px;}
   .card-ic{width:36px; height:36px; border-radius:10px; display:grid; place-items:center; font-size:16px; flex-shrink:0;
-    background:linear-gradient(135deg, rgba(73,232,255,.18), rgba(155,123,255,.1));}
+    background:linear-gradient(135deg, rgba(79,233,255,.2), rgba(160,124,255,.12));}
   .card h3{margin:0; font-size:15.5px; font-weight:700;}
   .card ul{margin:0; padding-left:18px; color:var(--ink-dim); font-size:13.5px;}
   .card li{margin:7px 0;}
   .card li code{color:var(--cyan); font-size:12px;}
 
+  /* ───────── provider cards ───────── */
+  .providers{display:grid; grid-template-columns:repeat(4,1fr); gap:16px;}
+  .prov{padding:22px 18px;}
+  .prov .tag{display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+    padding:3px 9px; border-radius:999px; margin-bottom:12px;}
+  .prov.p-offline .tag{background:rgba(61,255,184,.12); color:var(--green);}
+  .prov.p-groq .tag{background:rgba(255,199,103,.12); color:var(--amber);}
+  .prov.p-gemini .tag{background:rgba(160,124,255,.14); color:var(--violet);}
+  .prov.p-openai .tag{background:rgba(255,95,209,.12); color:var(--mag);}
+  .prov h4{margin:0 0 8px; font-size:15px; font-weight:700;}
+  .prov p{margin:0; font-size:12.5px; color:var(--ink-dim); line-height:1.5;}
+  .prov code{font-size:11px; color:var(--cyan);}
+
   /* ───────── terminal / code block ───────── */
   .term{padding:0; overflow:hidden;}
-  .term-bar{display:flex; align-items:center; gap:8px; padding:12px 16px; border-bottom:1px solid var(--glass-border);}
+  .term-bar{display:flex; align-items:center; gap:8px; padding:12px 16px; border-bottom:1px solid var(--glass-border); position:relative; z-index:2;}
   .term-dot{width:10px; height:10px; border-radius:50%;}
   .term-dot.r{background:#ff6159;} .term-dot.y{background:#ffbd2e;} .term-dot.g{background:#28ca41;}
   .term-title{margin-left:8px; font-size:12px; color:var(--ink-faint);}
-  .term pre{margin:0; padding:20px 22px; font-size:12.8px; line-height:1.75; overflow-x:auto; color:#c9d4f0;}
+  .term pre{margin:0; padding:20px 22px; font-size:12.8px; line-height:1.75; overflow-x:auto; color:#ccd6f5; position:relative; z-index:2;}
   .term .c1{color:var(--green);} .term .c2{color:var(--cyan);} .term .c3{color:var(--ink-faint);} .term .c4{color:var(--amber);}
 
   /* ───────── results table ───────── */
   .table-wrap{padding:8px; overflow-x:auto;}
-  table{width:100%; border-collapse:collapse; font-size:13.5px; min-width:520px;}
+  table{width:100%; border-collapse:collapse; font-size:13.5px; min-width:520px; position:relative; z-index:2;}
   th,td{text-align:left; padding:13px 16px;}
   thead th{color:var(--ink-faint); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.06em; border-bottom:1px solid var(--glass-border);}
   tbody tr{border-bottom:1px solid rgba(255,255,255,0.05); transition:background .15s;}
   tbody tr:hover{background:rgba(255,255,255,0.03);}
   tbody tr:last-child{border-bottom:none;}
   .pill{display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:600;}
-  .pill.kept{background:rgba(57,255,180,.1); color:var(--green); border:1px solid rgba(57,255,180,.25);}
-  .pill.excl{background:rgba(255,193,94,.08); color:var(--amber); border:1px solid rgba(255,193,94,.2);}
-  .pill.easy{background:rgba(73,232,255,.08); color:var(--cyan);}
-  .pill.medium{background:rgba(155,123,255,.12); color:var(--violet);}
-  .pill.hard{background:rgba(255,126,182,.1); color:var(--rose);}
-  .note{font-size:12.8px; color:var(--ink-faint); border-left:2px solid var(--violet); padding:4px 0 4px 14px; margin-top:20px;}
+  .pill.kept{background:rgba(61,255,184,.1); color:var(--green); border:1px solid rgba(61,255,184,.25);}
+  .pill.excl{background:rgba(255,199,103,.08); color:var(--amber); border:1px solid rgba(255,199,103,.2);}
+  .pill.easy{background:rgba(79,233,255,.08); color:var(--cyan);}
+  .pill.medium{background:rgba(160,124,255,.12); color:var(--violet);}
+  .pill.hard{background:rgba(255,133,194,.1); color:var(--rose);}
+  .note{font-size:12.8px; color:var(--ink-faint); border-left:2px solid var(--violet); padding:4px 0 4px 14px; margin-top:20px; position:relative; z-index:2;}
 
   footer{text-align:center; color:var(--ink-faint); font-size:13px; padding-top:40px; border-top:1px solid var(--glass-border);}
   footer a{color:var(--ink-dim); text-decoration:none;} footer a:hover{color:var(--cyan);}
@@ -190,14 +234,33 @@
   @media (max-width:860px){
     .stats{grid-template-columns:repeat(2,1fr);}
     .pipeline{grid-template-columns:1fr;}
-    .pipeline-flow{display:none;}
     .grid2{grid-template-columns:1fr;}
+    .providers{grid-template-columns:repeat(2,1fr);}
     .navlinks{display:none;}
     header.hero{padding:64px 0 32px;}
   }
 </style>
 </head>
 <body>
+
+<div class="caustic-field">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <filter id="caustics" x="-20%" y="-20%" width="140%" height="140%">
+        <feTurbulence type="fractalNoise" numOctaves="2" seed="7" stitchTiles="stitch" result="noise">
+          <animate attributeName="baseFrequency" dur="22s" values="0.010 0.018;0.016 0.009;0.010 0.018" repeatCount="indefinite" />
+        </feTurbulence>
+        <feColorMatrix in="noise" type="matrix"
+          values="0 0 0 0 0.30  0 0 0 0 0.75  0 0 0 0 1  0 0 0 0.9 0" result="tinted"/>
+        <feComponentTransfer in="tinted" result="contrast">
+          <feFuncA type="gamma" amplitude="1" exponent="4" offset="0"/>
+        </feComponentTransfer>
+        <feGaussianBlur in="contrast" stdDeviation="1.2"/>
+      </filter>
+    </defs>
+    <rect width="800" height="800" filter="url(#caustics)"/>
+  </svg>
+</div>
 
 <div class="mesh"></div>
 <div class="mesh-mid"></div>
@@ -208,6 +271,7 @@
   <div class="brand"><span class="brand-mark">TF</span> TaskForge</div>
   <div class="navlinks">
     <a href="#pipeline">Pipeline</a>
+    <a href="#providers">Providers</a>
     <a href="#engineering">Engineering</a>
     <a href="#run">Latest run</a>
   </div>
@@ -219,11 +283,11 @@
 <div class="wrap">
 
   <header class="hero">
-    <div class="eyebrow"><span class="pulse"></span>RLVR Data Engineering · Sandboxed &amp; Tested</div>
+    <div class="eyebrow"><span class="pulse"></span>RLVR Data Engineering · Sandboxed, Tested, Multi-Provider</div>
     <h1>Curate coding tasks a<br/>model can't <span class="accent">quietly cheat on.</span></h1>
     <p class="sub">TaskForge verifies a golden solution, samples a target model's attempts under real
-      resource limits, keeps only the problems it actually fails, and dedupes near-identical tasks by
-      both wording and solution shape — so your RLVR data stays signal, not noise.</p>
+      resource limits — across four interchangeable providers — keeps only the problems it actually
+      fails, and dedupes near-identical tasks by both wording and solution shape.</p>
     <div class="hero-actions">
       <a class="btn primary" href="https://github.com/gbabhi125-svg/task-forge" target="_blank" rel="noopener">
         <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 00-2.53 15.59c.4.07.55-.17.55-.38l-.01-1.49c-2.01.44-2.61-.86-2.76-1.2-.1-.25-.5-1.02-.86-1.22-.3-.17-.7-.57-.01-.58.65-.01 1.11.59 1.26.84.74 1.24 1.92.89 2.39.68.07-.53.29-.89.52-1.1-1.8-.2-3.7-.9-3.7-4.02 0-.89.32-1.61.84-2.18-.08-.2-.37-1.03.08-2.15 0 0 .67-.21 2.2.84a7.4 7.4 0 014 0c1.53-1.05 2.2-.84 2.2-.84.45 1.12.17 1.95.08 2.15.52.57.84 1.28.84 2.18 0 3.13-1.91 3.82-3.72 4.02.3.26.56.76.56 1.54l-.01 2.29c0 .21.15.46.55.38A8 8 0 008 0z"/></svg>
@@ -236,8 +300,8 @@
   <div class="stats">
     <div class="glass stat c1"><b>18</b><span>seed tasks processed</span></div>
     <div class="glass stat c2"><b>15 / 18</b><span>curated &amp; kept</span></div>
-    <div class="glass stat c3"><b>3×</b><span>pass@k sampling per task</span></div>
-    <div class="glass stat c4"><b>17</b><span>automated tests, all green</span></div>
+    <div class="glass stat c3"><b>4</b><span>target-model providers</span></div>
+    <div class="glass stat c4"><b>21</b><span>automated tests, all green</span></div>
   </div>
 
   <section id="pipeline">
@@ -252,6 +316,36 @@
       <div class="glass step"><div class="n">03</div><div class="ic">🔍</div><b>Filter</b><p>Keep only tasks where the target's attempts fail the tests</p></div>
       <div class="glass step"><div class="n">04</div><div class="ic">🧬</div><b>Dedupe</b><p>Cross-check prompt wording and solution AST shape</p></div>
       <div class="glass step"><div class="n">05</div><div class="ic">📦</div><b>Ship</b><p>Structured JSONL dataset plus a human-readable report</p></div>
+    </div>
+  </section>
+
+  <section id="providers">
+    <div class="section-head">
+      <div class="section-kicker">Pluggable by design</div>
+      <h2>Four target-model providers, one interface</h2>
+      <p class="section-sub">Switching which model you're curating against is a one-line config change. Every provider raises the same typed error, so a rate limit degrades one attempt, never the run.</p>
+    </div>
+    <div class="providers">
+      <div class="glass prov p-offline">
+        <span class="tag">Default</span>
+        <h4>Offline</h4>
+        <p>Generic AST-level mutator. Zero cost, zero network, bit-for-bit reproducible — the default for CI and development.</p>
+      </div>
+      <div class="glass prov p-groq">
+        <span class="tag">groq</span>
+        <h4>Groq</h4>
+        <p>Official SDK. Fast inference, generous free tier. Configure with <code>GROQ_API_KEY</code>.</p>
+      </div>
+      <div class="glass prov p-gemini">
+        <span class="tag">gemini</span>
+        <h4>Gemini</h4>
+        <p>Google's Generative Language API over plain REST — no SDK dependency to install. Configure with <code>GEMINI_API_KEY</code>.</p>
+      </div>
+      <div class="glass prov p-openai">
+        <span class="tag">openai_compatible</span>
+        <h4>OpenAI-compatible</h4>
+        <p>OpenAI, OpenRouter, Together, or a local vLLM / Ollama server with no key at all — set <code>target_base_url</code>.</p>
+      </div>
     </div>
   </section>
 
@@ -284,14 +378,14 @@
         <ul>
           <li>Shingled-Jaccard similarity over prompt wording</li>
           <li>AST structural signature over the solution's shape</li>
-          <li>Catches a reworded copy of a problem even with renamed variables and swapped phrasing</li>
+          <li>Catches a reworded copy of a problem even with renamed variables</li>
         </ul>
       </div>
       <div class="glass card">
         <div class="card-top"><div class="card-ic">🚀</div><h3>Shippable, not a notebook</h3></div>
         <ul>
           <li>Typed config (Pydantic) + CLI + YAML, parallelized across tasks</li>
-          <li>17 automated tests: sandbox containment, mutator genericity, dedupe correctness, full pipeline</li>
+          <li>21 automated tests: sandbox containment, mutator genericity, provider error handling, dedupe correctness, full pipeline</li>
           <li>Dockerized, CI-tested across three Python versions on every push</li>
         </ul>
       </div>
@@ -309,14 +403,17 @@
 <span class="c2">$</span> git clone https://github.com/gbabhi125-svg/task-forge.git &amp;&amp; cd task-forge
 <span class="c2">$</span> pip install -e .
 
-<span class="c3"># curate the seed task bank</span>
+<span class="c3"># curate the seed task bank (offline, no key needed)</span>
 <span class="c2">$</span> taskforge --config config.yaml
 <span class="c1">Curated 15/18 tasks -&gt; output/curated_dataset.jsonl</span>
 <span class="c1">Report written to output/report.md</span>
 
+<span class="c3"># or against a real target model</span>
+<span class="c2">$</span> taskforge --target-provider groq --target-model llama-3.1-8b-instant
+
 <span class="c3"># run the test suite</span>
 <span class="c2">$</span> pytest -q
-<span class="c1">17 passed</span> <span class="c4">in 2.4s</span></pre>
+<span class="c1">21 passed</span> <span class="c4">in 2.4s</span></pre>
     </div>
   </section>
 

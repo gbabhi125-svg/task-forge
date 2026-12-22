@@ -52,7 +52,9 @@ def _process_one(task: SeedTask, cfg: RunConfig) -> CuratedTask:
     attempts = generate_attempts(
         task_id=task.task_id,
         prompt=task.prompt, golden_solution=task.golden_solution, test_code=task.test_code,
-        k=cfg.attempts_per_task, use_groq=cfg.use_groq, groq_model=cfg.groq_model,
+        k=cfg.attempts_per_task,
+        target_provider=cfg.target_provider, target_model=cfg.target_model,
+        target_base_url=cfg.target_base_url,
         timeout_s=cfg.timeout_s, memory_limit_mb=cfg.memory_limit_mb, seed=cfg.seed,
     )
     pass_rate = sum(a.outcome.passed for a in attempts) / len(attempts) if attempts else 0.0

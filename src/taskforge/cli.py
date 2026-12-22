@@ -31,8 +31,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--timeout", dest="timeout_s", type=float, help="per-attempt sandbox timeout (s)")
     p.add_argument("--memory-limit-mb", type=int, help="per-attempt sandbox memory cap (MB)")
     p.add_argument("--dedupe-threshold", type=float, help="similarity above which tasks are duplicates")
-    p.add_argument("--use-groq", action="store_true", help="call a real Groq model instead of the offline mutator")
-    p.add_argument("--groq-model", help="Groq model name")
+    p.add_argument(
+        "--target-provider",
+        choices=["offline", "groq", "gemini", "openai_compatible"],
+        help="which target model to curate against (default: offline AST mutator, no key needed)",
+    )
+    p.add_argument("--target-model", help="model name for the configured provider")
+    p.add_argument("--target-base-url", help="base URL override, only used with --target-provider openai_compatible")
     p.add_argument("--workers", dest="max_workers", type=int, help="parallel worker processes")
     p.add_argument("--seed", type=int, help="RNG seed for offline mutation / sampling order")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -49,12 +54,8 @@ def main(argv: list[str] | None = None) -> int:
     file_cfg = _load_config(args.config)
     cli_overrides = {
         k: v for k, v in vars(args).items()
-        if k not in ("config", "verbose") and v is not None and not isinstance(v, bool) or (isinstance(v, bool) and v)
+        if k not in ("config", "verbose") and v is not None
     }
-    # argparse store_true defaults to False, which would wrongly override a
-    # config-file `use_groq: true`; only let it through when actually set.
-    if not args.use_groq:
-        cli_overrides.pop("use_groq", None)
 
     merged = {**file_cfg, **cli_overrides}
     cfg = RunConfig(**merged)

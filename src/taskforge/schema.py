@@ -85,7 +85,24 @@ class RunConfig(BaseModel):
     timeout_s: float = Field(5.0, gt=0)
     memory_limit_mb: int = Field(256, gt=0)
     dedupe_threshold: float = Field(0.85, ge=0.0, le=1.0)
-    use_groq: bool = False
-    groq_model: str = "llama-3.1-8b-instant"
+
+    target_provider: str = Field(
+        "offline",
+        description="'offline' (AST mutator, default, no key needed) | 'groq' | 'gemini' | 'openai_compatible'",
+    )
+    target_model: str = "llama-3.1-8b-instant"
+    target_base_url: Optional[str] = Field(
+        None, description="only used when target_provider='openai_compatible' (OpenRouter, Together, local vLLM/Ollama, ...)"
+    )
+
     seed: int = 1337
     max_workers: int = 2
+
+    @field_validator("target_provider")
+    @classmethod
+    def _known_provider(cls, v: str) -> str:
+        if v not in ("offline", "groq", "gemini", "openai_compatible"):
+            raise ValueError(
+                f"target_provider must be one of offline/groq/gemini/openai_compatible, got {v!r}"
+            )
+        return v

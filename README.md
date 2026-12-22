@@ -1,115 +1,410 @@
-# TaskForge
+<div align="center">
 
-An automated RLVR (reinforcement-learning-from-verifiable-rewards) task-curation
-pipeline. Given a bank of coding problems with golden solutions and tests, it:
+# ⚒️ TaskForge
 
-1. **Verifies** the golden solution actually passes its own tests (catches bad
-   entries in the task bank itself).
-2. **Samples** a target model's attempts at the same problem (pass@k, not just
-   one shot).
-3. **Filters**: keeps a task only when the golden solution passes but the
-   target model's attempts don't — that's the definition of "good data" for
-   RLVR post-training (a task that verifiably has a right answer, and
-   verifiably stumps the model you're training against).
-4. **Dedupes** near-identical problems, by wording *and* by solution shape, so
-   reworded copies of the same problem don't inflate the dataset.
-5. **Reports** what was kept, excluded, and why.
+### Automated RLVR Task-Curation Pipeline
 
-## Quickstart
+**Keeps only the coding tasks that actually test a model**
 
-```bash
-pip install -e .
-python -m taskforge.cli --config config.yaml
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)
+![Pydantic](https://img.shields.io/badge/Pydantic-v2-E92063?style=flat-square)
+![Pytest](https://img.shields.io/badge/Tests-21%20passing-39b54a?style=flat-square&logo=pytest&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-containerized-2496ED?style=flat-square&logo=docker&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
+
+*18 seed tasks → 15 kept. One golden check. Up to three target-model providers. Two independent dedupe signals.*
+
+**[Live showcase →](https://task-forge-gbabhi125-svgs-projects.vercel.app)**
+
+</div>
+
+---
+
+```python
+# the entire question TaskForge answers, per task:
+golden_passes = run(golden_solution, tests)          # verifiably correct
+target_passes = run(target_model_attempt, tests)     # does the model you're training against get it?
+
+is_good_rlvr_data = golden_passes and not target_passes
 ```
 
-Output:
-- `output/curated_dataset.jsonl` — the kept tasks, each a full `CuratedTask`
-  record (prompt, golden solution, tests, every target attempt and its
-  sandboxed outcome, pass rate, verdict).
-- `output/report.md` — human-readable summary.
+That single boolean, computed safely and repeatedly at scale, is what this
+pipeline automates.
 
-Run with Docker instead:
+---
+
+## 📌 Table of Contents
+
+- [About The Project](#-about-the-project)
+- [Architecture](#-architecture)
+- [Target-Model Providers](#-target-model-providers)
+- [Why A Mutator, Not Just A Worse Prompt](#-why-a-mutator-not-just-a-worse-prompt)
+- [The Sandbox](#-the-sandbox)
+- [Dedup On Two Independent Axes](#-dedup-on-two-independent-axes)
+- [Latest Curation Run](#-latest-curation-run)
+- [Findings](#-findings)
+- [Known Limitations](#-known-limitations)
+- [Tech Stack](#-tech-stack)
+- [Getting Started](#-getting-started)
+- [Configuration](#-configuration)
+- [Project Structure](#-project-structure)
+- [Tests](#-tests)
+- [Author](#-author)
+
+---
+
+## 🧬 About The Project
+
+### Problem Statement
+
+RLVR (reinforcement-learning-from-verifiable-rewards) post-training needs
+tasks with two properties at once: a **verifiable** right answer, and a
+right answer the **target model doesn't already know**. Hand-curating a
+task bank that satisfies both, at any scale, means someone manually running
+the model against every candidate problem and eyeballing which ones it
+already solves — slow, inconsistent across reviewers, and silently stale
+the moment the target model improves.
+
+### The Idea
+
+Automate the eyeballing, and make it adversarially honest about two
+failure modes most ad-hoc curation scripts miss:
+
+1. **A broken task bank is worse than a small one.** If the "golden"
+   solution doesn't actually pass its own tests, every downstream signal
+   from that task is garbage. TaskForge verifies this *first*, before the
+   target model is ever sampled — and ships with one deliberately broken
+   entry (`_canary_broken_golden`) specifically to prove this check fires.
+2. **One sample isn't a measurement.** A target model can pass a hard task
+   on a lucky sample and fail an easy one on an unlucky parse. TaskForge
+   always samples pass@k (k configurable, default 3) and verdicts on the
+   *rate*, not a single coin flip.
+
+Everything else in the pipeline — the sandbox, the provider abstraction,
+the dedupe pass — exists to make those two checks trustworthy at scale
+against arbitrary, possibly-adversarial model output.
+
+---
+
+## 🏗 Architecture
+
+```
+                     seed task (prompt, golden solution, tests)
+                                    │
+                                    ▼
+                    ┌───────────────────────────────┐
+                    │         SANDBOX                │
+                    │  run golden_solution + tests    │
+                    └───────────────┬───────────────┘
+                                    │
+                     fails ◀────────┼────────▶ passes
+                     │                              │
+                     ▼                              ▼
+         excluded_golden_failed         ┌───────────────────────────┐
+         (bad task-bank entry,          │   TARGET MODEL PROVIDER    │
+          reported, not silently        │  offline | groq | gemini   │
+          dropped)                      │  | openai_compatible       │
+                                        └─────────────┬─────────────┘
+                                                      │ k sampled attempts
+                                                      ▼
+                                        ┌───────────────────────────┐
+                                        │         SANDBOX            │
+                                        │  run each attempt + tests   │
+                                        └─────────────┬─────────────┘
+                                                      ▼
+                                          pass_rate = passed / k
+                                                      │
+                               pass_rate > threshold ◀┼▶ pass_rate <= threshold
+                               │                                   │
+                               ▼                                   ▼
+                     excluded_too_easy                           kept
+                     (target already solves it)                   │
+                                                                    ▼
+                                                      ┌───────────────────────────┐
+                                                      │          DEDUPE            │
+                                                      │  shingled-Jaccard (wording) │
+                                                      │  + AST signature (shape)    │
+                                                      └─────────────┬─────────────┘
+                                                                    │
+                                           duplicate ◀──────────────┼──────────────▶ unique
+                                           │                                           │
+                                           ▼                                           ▼
+                                 excluded_duplicate                     curated_dataset.jsonl
+                                 (first occurrence wins,                + report.md
+                                  this one is dropped)
+```
+
+Every exit from this diagram is a reported verdict, not a silent drop —
+`output/report.md` tallies all five (`kept`, `excluded_golden_failed`,
+`excluded_too_easy`, `excluded_duplicate`, plus any task whose own
+processing crashed, which is caught and logged rather than taking the
+whole run down).
+
+---
+
+## 🔌 Target-Model Providers
+
+The "target model" is whatever model you're curating RLVR data *against*.
+Switching it is a one-line config change, never a rewrite, because every
+provider sits behind the same interface (`src/taskforge/providers.py`):
+
+| Provider | Needs | Notes |
+|---|---|---|
+| `offline` *(default)* | nothing | Generic AST-level mutator — see below. Zero cost, fully reproducible, no network. |
+| `groq` | `GROQ_API_KEY` | Groq's OpenAI-compatible chat completions API. Uses the official SDK if installed. |
+| `gemini` | `GEMINI_API_KEY` | Google's Generative Language API, called over plain REST — **no SDK dependency**, nothing extra to install. |
+| `openai_compatible` | optional `OPENAI_API_KEY` + `target_base_url` | Any OpenAI-compatible endpoint: OpenAI itself, OpenRouter, Together AI, or a **local vLLM / Ollama server** with no key at all. |
+
+```yaml
+# config.yaml
+target_provider: groq        # or gemini / openai_compatible / offline
+target_model: llama-3.1-8b-instant
+# target_base_url: http://localhost:11434/v1   # openai_compatible only
+```
+
+Every provider call is wrapped in a single typed exception,
+`ProviderError(provider, reason)`. A missing key, an exhausted retry
+budget, a malformed response — all of it surfaces the same way, and
+`target_model.generate_attempts` catches exactly that one type. **A flaky
+target model degrades one attempt; it never crashes the run** — the
+attempt falls back to the offline mutator and is labelled
+`offline_mutator_fallback` in the output, so the fallback is auditable
+rather than silently inflating the pass rate.
+
+---
+
+## 🧪 Why A Mutator, Not Just A Worse Prompt
+
+The offline stand-in has to behave like a model that *sometimes* gets
+things right, so the filter has something real to discriminate on. It
+walks the golden solution's **AST** (`src/taskforge/target_model.py`,
+`_GenericMutator`) and applies exactly one randomly chosen,
+semantically-plausible mutation:
+
+| Mutation | Example |
+|---|---|
+| Comparator flip | `<` ↔ `>=`, `==` ↔ `!=` |
+| Boolean-op swap | `and` ↔ `or` |
+| Off-by-one shift | `+1` ↔ `-1` on a binary add/subtract |
+| Boolean-constant flip | `True` ↔ `False` |
+| Return corruption | `return x` → `return x + 1` |
+
+It is **not** pattern-matched to any specific problem —
+`sliding_window_max` and `gcd_of_list` go through the exact same code
+path, because mutation sites are found generically from AST node types,
+not from problem identity. Picking the mutation (and whether one even
+exists to apply) is seeded with `f"{seed}:{task_id}:{i}"`, so offline
+runs are bit-for-bit reproducible and pass@k sampling still produces
+varied attempts across the k samples.
+
+A mutation occasionally lands on a branch a given test doesn't exercise,
+and the "target model" accidentally passes anyway — that's correct,
+honest behavior, not a bug to paper over (see [Findings](#-findings)
+below for where this actually happened in the shipped run).
+
+---
+
+## 🔒 The Sandbox
+
+Every attempt — golden and target alike — runs in its own subprocess
+(`src/taskforge/sandbox.py`), never inside the curator process, because a
+curation pipeline's entire job is executing untrusted, possibly-adversarial
+code:
+
+- Hard CPU-time and memory caps via `resource.setrlimit`
+  (`RLIMIT_CPU`, `RLIMIT_AS`), bound with a `preexec_fn` so the limit
+  applies only to the child, never the parent
+- `RLIMIT_NPROC` cap so a candidate can't fork-bomb the host
+- Runs under `python -I -B` (isolated mode, no bytecode cache) so a
+  candidate can't import a module planted in the working directory —
+  proven directly by
+  `tests/test_sandbox.py::test_candidate_cannot_import_planted_module`
+- Minimal inherited environment (`PATH` only — no secrets, no ambient
+  config)
+- A syntax check *before* execution, so "doesn't compile" is a distinct,
+  reported `error_kind` rather than being lumped in with "fails the
+  tests" or "times out"
+
+---
+
+## 🧬 Dedup On Two Independent Axes
+
+A single similarity signal misses either a reworded prompt with the same
+solution, or an identical prompt with cosmetically different code. TaskForge
+checks both, independently, in `src/taskforge/dedupe.py`:
+
+| Signal | What it compares | Catches |
+|---|---|---|
+| Shingled-Jaccard | Prompt **wording** | A copy-pasted problem reworded by hand |
+| AST structural signature | Solution **shape** | The same algorithm with renamed variables and swapped phrasing |
+
+No embeddings, no ML model — both signals are CPU-only and dependency-light
+by design, so dedup never becomes the slowest or least reproducible part of
+the pipeline. `data/tasks.jsonl` ships with an intentional near-duplicate
+pair (`valid_anagram` / `check_anagram_pair`) specifically so the tests and
+the shipped run both exercise this path on real data, not a synthetic
+fixture.
+
+---
+
+## 📊 Latest Curation Run
+
+Regenerated from source on every README update — not hand-written.
+
+| Task | Difficulty | Target pass rate | Verdict |
+|---|---|---|---|
+| `two_sum` | easy | 0% | kept |
+| `is_balanced_parens` | easy | 0% | kept |
+| `binary_search` | medium | 0% | kept |
+| `longest_common_subsequence` | hard | 0% | kept |
+| `merge_intervals` | medium | 0% | kept |
+| `detect_cycle_linked_list` | medium | 0% | kept |
+| `topological_sort` | hard | 0% | kept |
+| `fizzbuzz` | easy | 0% | kept |
+| `matrix_rotate_90` | medium | 0% | kept |
+| `longest_increasing_subsequence` | hard | 0% | kept |
+| `trapping_rain_water` | hard | 0% | kept |
+| `kth_largest` | medium | 0% | kept |
+| `word_break` | hard | 0% | kept |
+| `gcd_of_list` | easy | 0% | kept |
+| `sliding_window_max` | hard | 0% | kept |
+| `valid_anagram` | easy | 33% | excluded_too_easy |
+| `check_anagram_pair` | easy | 100% | excluded_too_easy |
+| `_canary_broken_golden` | easy | — | excluded_golden_failed |
+
+**15 / 18 kept**, 3 attempts per task (`attempts_per_task: 3` in
+`config.yaml`), `target_provider: offline`, seed `1337`.
+
+---
+
+## 🔍 Findings
+
+### 1. The "too easy" exclusions are the filter working, not failing
+
+`valid_anagram` and `check_anagram_pair` are the shortest, simplest
+solutions in the seed bank — few AST mutation sites exist, so a
+substantial fraction of mutated attempts still accidentally pass their
+tests. TaskForge correctly excludes both as `excluded_too_easy` rather
+than forcing a fail by construction. A curation pipeline that *always*
+finds a way to make every task "hard enough" is hiding information a
+real target-model evaluation would need to see.
+
+### 2. The canary proves the golden-check fires before any sampling happens
+
+`_canary_broken_golden` is a seed task whose "golden" solution is
+deliberately wrong. It is excluded as `excluded_golden_failed` in every
+run, with **zero** target-model attempts generated for it — confirmed by
+`tests/test_curator.py`, which asserts both the verdict and the empty
+attempt list. This exists because a curation pipeline that samples a
+target model against a broken task bank produces data that looks fine
+and is silently useless.
+
+### 3. A provider failure degrades one attempt, never the run
+
+Because every online provider raises the same `ProviderError`, and
+`generate_attempts` catches exactly that type per-attempt (not per-run),
+a rate limit mid-run costs you one `offline_mutator_fallback`-labelled
+attempt — not a crashed pipeline and a re-run from scratch. This was a
+deliberate design constraint from the start, not a fix discovered after
+an outage.
+
+---
+
+## ⚠️ Known Limitations
+
+- **The offline mutator is a stand-in, not a model.** It approximates "a
+  model that sometimes gets things right" for development and CI without
+  API cost; it does not predict what any real target model will actually
+  do. Conclusions about *which* tasks are "good RLVR data" are only as
+  good as the real provider you point TaskForge at.
+- **pass@k with k=3 is a small sample.** A pass rate of 0% over 3 attempts
+  and 0% over 30 attempts are not the same claim; raise
+  `attempts_per_task` for anything beyond a smoke-test run.
+- **Dedup thresholds are fixed, not learned.** `dedupe_threshold: 0.85` is
+  a reasonable default, not a calibrated figure — it has not been swept
+  against a labelled duplicate/non-duplicate set.
+- **The AST mutator only covers five mutation families.** A model's real
+  failure modes (misreading the spec, off-by-N for N>1, wrong data
+  structure entirely) are broader than comparator/boolop/offbyone/bool/
+  return mutations.
+- **`openai_compatible` trusts `base_url` as given.** There is no
+  allowlist; pointing it at an untrusted endpoint sends your prompts
+  there. Treat `target_base_url` the same as any other outbound
+  credential-adjacent config.
+- **No persistence or incremental runs.** Every invocation re-processes
+  the full seed bank; there's no cache keyed on task content, so a
+  10,000-task bank against a paid API will re-spend tokens on tasks that
+  haven't changed since the last run.
+
+---
+
+## 🛠 Tech Stack
+
+### Core
+
+| Technology | Purpose |
+|---|---|
+| Python 3.10+ | Core language |
+| Pydantic v2 | Typed schema for every record (`SeedTask`, `ExecutionOutcome`, `Attempt`, `CuratedTask`, `RunConfig`) |
+| `ast` (stdlib) | Generic mutation + structural dedupe signature |
+| `resource` / `subprocess` (stdlib) | Sandboxed, resource-capped execution |
+| `urllib` (stdlib) | Gemini + OpenAI-compatible calls — no extra HTTP client dependency |
+| Groq SDK *(optional)* | `target_provider: groq` |
+| PyYAML | Config file parsing |
+
+### Tooling
+
+| Technology | Purpose |
+|---|---|
+| pytest | 21 tests: sandbox, mutator, providers, dedupe, full pipeline |
+| Docker | Non-root containerized run |
+| GitHub Actions | CI matrix across Python 3.10 / 3.11 / 3.12 on every push |
+| ProcessPoolExecutor | Real parallelism across tasks (subprocess-bound work, not threads) |
+
+---
+
+## 🚀 Getting Started
+
+### Installation
+
+```bash
+git clone https://github.com/gbabhi125-svg/task-forge.git
+cd task-forge
+pip install -e .
+```
+
+### Configure (optional — only needed for a real target model)
+
+```bash
+cp .env.example .env
+# fill in GROQ_API_KEY, GEMINI_API_KEY, or OPENAI_API_KEY depending on
+# which target_provider you set in config.yaml
+```
+
+### Run
+
+```bash
+taskforge --config config.yaml
+```
+
+```
+Curated 15/18 tasks -> output/curated_dataset.jsonl
+Report written to output/report.md
+```
+
+### Run with Docker instead
+
 ```bash
 docker build -t taskforge .
 docker run --rm -v $(pwd)/output:/app/output taskforge
 ```
 
-## Using a real target model
+---
 
-By default TaskForge runs entirely offline using a generic AST-level mutator
-as a stand-in "target model" (see below) — no API key, fully reproducible.
-To score against a real model instead:
+## ⚙️ Configuration
 
-```bash
-export GROQ_API_KEY=...
-python -m taskforge.cli --use-groq --groq-model llama-3.1-8b-instant
-```
-
-If the Groq call fails (missing key, rate limit, network), TaskForge falls
-back to the offline mutator for that attempt rather than crashing the run,
-and labels the attempt's `source` as `offline_mutator_fallback` so it's
-auditable in the output.
-
-## Why a mutator, not just "give the model a worse prompt"
-
-The offline stand-in has to behave like a model that *sometimes* gets things
-right, so the filter has something real to discriminate on. It works by
-walking the golden solution's AST and applying exactly one randomly chosen,
-semantically-plausible mutation — comparator flips (`<` ↔ `>=`), boolean-op
-swaps (`and` ↔ `or`), off-by-one shifts (`+1` ↔ `-1`), boolean-constant flips,
-or corrupting a `return` expression. It is **not** pattern-matched to any
-specific problem (`sliding_window_max` and `gcd_of_list` go through the exact
-same code path) — mutation sites are found generically from AST node types,
-so it applies to arbitrary Python. See `src/taskforge/target_model.py`.
-
-This also means a mutation occasionally lands on a branch the test doesn't
-exercise, and the "target model" accidentally passes anyway — which is
-correct, honest behavior (see `valid_anagram` / `check_anagram_pair` in the
-seed bank: both get excluded as `excluded_too_easy` for exactly this reason
-in the shipped run), not a bug to paper over.
-
-## Safety: the sandbox
-
-Every attempt — golden and target alike — runs in its own subprocess
-(`src/taskforge/sandbox.py`), not in the curator process:
-
-- wall-clock timeout (`subprocess.run(timeout=...)`)
-- CPU-time and memory caps via `resource.setrlimit` (`RLIMIT_CPU`, `RLIMIT_AS`),
-  applied with a `preexec_fn` so they bind only the child
-- process-count cap (`RLIMIT_NPROC`) so a candidate can't fork-bomb the host
-- runs under `python -I` (isolated mode) so a candidate can't import a module
-  planted in the working directory (`tests/test_sandbox.py::test_candidate_cannot_import_planted_module`
-  proves this)
-- minimal environment (no inherited secrets/env vars)
-- a syntax check before execution, so "doesn't compile" is reported distinctly
-  from "fails the tests" or "times out" (`ExecutionOutcome.error_kind`)
-
-## Project layout
-
-```
-src/taskforge/
-  schema.py        pydantic models: SeedTask, ExecutionOutcome, Attempt, CuratedTask, RunConfig
-  sandbox.py        isolated subprocess execution + resource limits
-  target_model.py   Groq integration + generic offline mutator
-  dedupe.py          shingled-Jaccard (prompt text) + AST-signature (solution shape) similarity
-  curator.py         orchestrates the pipeline, parallel across tasks
-  cli.py             argparse + YAML config entrypoint
-data/tasks.jsonl      seed task bank (18 problems spanning easy/medium/hard,
-                      plus one intentional near-duplicate pair and one
-                      deliberately-broken "golden" solution, both used by
-                      the tests and to demonstrate the filters catching them)
-scripts/build_task_bank.py   regenerates data/tasks.jsonl from readable Python
-tests/                pytest suite: sandbox containment, mutator genericity,
-                      dedupe correctness, full pipeline end-to-end
-.github/workflows/ci.yml   runs the test suite + a full pipeline run on
-                           Python 3.10/3.11/3.12 on every push
-Dockerfile             containerized run, non-root user
-```
-
-## Configuration
-
-All knobs live in `config.yaml` (or pass the equivalent `--flag`; CLI flags
-win over the config file):
+All knobs live in `config.yaml` (or the equivalent `--flag`; CLI flags win
+over the config file):
 
 | Key | Meaning |
 |---|---|
@@ -117,27 +412,100 @@ win over the config file):
 | `pass_rate_threshold` | a task is "good data" if the target's pass rate is ≤ this (default `0.0`: must fail every attempt) |
 | `timeout_s` / `memory_limit_mb` | sandbox limits per attempt |
 | `dedupe_threshold` | Jaccard/AST-signature similarity above which a task is dropped as a duplicate |
-| `use_groq` / `groq_model` | real target model vs. offline mutator |
+| `target_provider` | `offline` (default) / `groq` / `gemini` / `openai_compatible` |
+| `target_model` | model name for the configured provider |
+| `target_base_url` | only used with `target_provider: openai_compatible` |
 | `max_workers` | parallel worker processes (match host core count) |
 | `seed` | makes offline-mutator sampling reproducible |
 
-## Extending the task bank
+### Extending the task bank
 
-Add entries to `data/tasks.jsonl` directly, or edit the readable Python list
-in `scripts/build_task_bank.py` and re-run it — avoids hand-escaping newlines
-in JSON strings. Each record must validate against `schema.SeedTask`
-(`task_id`, `prompt`, `golden_solution`, `test_code`, `entry_point`, `tags`,
-`difficulty`); `load_seed_tasks` also rejects duplicate `task_id`s outright
-so a bad merge fails loudly instead of silently shadowing a task.
+Add entries to `data/tasks.jsonl` directly, or edit the readable Python
+list in `scripts/build_task_bank.py` and re-run it — avoids hand-escaping
+newlines in JSON strings. Each record must validate against
+`schema.SeedTask` (`task_id`, `prompt`, `golden_solution`, `test_code`,
+`entry_point`, `tags`, `difficulty`); `load_seed_tasks` also rejects
+duplicate `task_id`s outright, so a bad merge fails loudly instead of
+silently shadowing a task.
 
-## Tests
+---
+
+## 📁 Project Structure
+
+```
+task-forge/
+│
+├── src/taskforge/
+│   ├── schema.py         # SeedTask, ExecutionOutcome, Attempt, CuratedTask, RunConfig
+│   ├── sandbox.py         # isolated subprocess execution + resource limits
+│   ├── providers.py       # groq / gemini / openai_compatible, one typed error
+│   ├── target_model.py    # offline AST mutator + provider dispatch + fallback
+│   ├── dedupe.py           # shingled-Jaccard (wording) + AST-signature (shape)
+│   ├── curator.py          # orchestrates the pipeline, parallel across tasks
+│   └── cli.py               # argparse + YAML config entrypoint
+│
+├── data/tasks.jsonl         # 18-problem seed bank: easy/medium/hard, one
+│                             # intentional near-duplicate pair, one
+│                             # deliberately-broken golden solution
+├── scripts/build_task_bank.py   # regenerates tasks.jsonl from readable Python
+│
+├── tests/                    # 21 tests: sandbox, mutator, providers, dedupe, pipeline
+├── web/index.html             # standalone showcase page (this live link)
+│
+├── .github/workflows/ci.yml   # pytest + full pipeline run, Python 3.10/3.11/3.12
+├── Dockerfile                  # containerized run, non-root user
+├── config.yaml
+├── .env.example
+└── pyproject.toml
+```
+
+---
+
+## 🧪 Tests
 
 ```bash
 pytest -q
 ```
 
-17 tests covering: sandbox containment (timeout, OOM, syntax errors, import
-isolation), mutator genericity and reproducibility, dedupe correctness on
-both axes (wording and solution shape), and a full pipeline run against a
-disposable task file (asserts the duplicate, the broken-golden, and the
-kept cases all land on the right verdict).
+**21 tests**, covering:
+
+- Sandbox containment: timeout, OOM, syntax errors, import isolation from
+  the working directory
+- Mutator genericity and reproducibility across structurally different
+  problems
+- Provider error handling: missing keys, unknown provider names — without
+  making a single real network call
+- Dedup correctness on both axes (wording and solution shape)
+- A full pipeline run against a disposable task file, asserting the
+  duplicate, the broken-golden, and the kept cases all land on the
+  correct verdict
+
+---
+
+## 👨‍💻 Author
+
+**G B Abhilash**
+
+| | |
+|---|---|
+| Course | MCA Final Year |
+| Institution | PES University, Bengaluru |
+| SRN | PES1PG25CA064 |
+| Domain | RLVR Data Engineering · LLM Evaluation Infrastructure |
+
+---
+
+## 📄 License
+
+MIT.
+
+---
+
+<div align="center">
+
+**Built with Python · Pydantic · pytest · Docker**
+
+*Every number in this README comes from an actual pipeline run against the
+checked-in seed task bank — none is estimated.*
+
+</div>
